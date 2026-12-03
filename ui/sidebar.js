@@ -8,6 +8,7 @@ let drag = null;         // { type: 'tab'|'konto', k, t }
 $('back').innerHTML = icon('arrow-left');
 $('forward').innerHTML = icon('arrow-right');
 $('settings').innerHTML = icon('settings');
+$('brand').onclick = () => api.send('open-welcome');
 $('settings').onclick = () => { const r = $('settings').getBoundingClientRect(); api.send('settings-menu', { x: r.left, y: r.bottom + 4 }); };
 
 function render() {

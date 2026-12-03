@@ -41,6 +41,7 @@
       extRemoved: 'Usunięto rozszerzenie', extInstalling: 'Instaluję rozszerzenie…', extUnpackedTag: 'ROZPAKOWANE',
       eiKicker: 'NOWE ROZSZERZENIE', eiTitle: 'Dodać „{name}”?', eiCan: 'Rozszerzenie będzie mogło:', eiNone: 'Nie wymaga specjalnych uprawnień.',
       eiAll: 'Zadziała we wszystkich zwykłych kontach FMS.', eiAdd: 'Dodaj rozszerzenie',
+      brandTip: 'Strona powitalna i pomoc (F1)',
       // ustawienia
       searchEngine: 'Wyszukiwarka', language: 'Język / Language', help: 'Strona powitalna i pomoc',
       checkUpdates: 'Sprawdź aktualizacje', upToDate: 'Masz najnowszą wersję ({v})',
@@ -125,6 +126,7 @@
       extRemoved: 'Extension removed', extInstalling: 'Installing extension…', extUnpackedTag: 'UNPACKED',
       eiKicker: 'NEW EXTENSION', eiTitle: 'Add “{name}”?', eiCan: 'The extension will be able to:', eiNone: 'It does not need any special permissions.',
       eiAll: 'It will work in every regular FMS account.', eiAdd: 'Add extension',
+      brandTip: 'Welcome page and help (F1)',
       searchEngine: 'Search engine', language: 'Language / Język', help: 'Welcome page and help',
       checkUpdates: 'Check for updates', upToDate: 'You have the latest version ({v})',
       openLinkNewTab: 'Open link in new tab', copyLink: 'Copy link address', openLinkOther: 'Open link in another account',

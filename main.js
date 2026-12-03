@@ -357,6 +357,14 @@ function closeTab(kontoId, tabId) {
   if (k.id === activeKonto) activate(k.id); else { show(); save(); }
 }
 
+// Strona powitalna w aktualnym koncie: jesli juz jest otwarta - przelacz na nia, zamiast otwierac kolejna
+function openWelcome() {
+  const k = curKonto();
+  if (!k) return;
+  const existing = k.tabs.find((x) => isWelcome(x.url));
+  if (existing) activate(k.id, existing.id); else newTab(k.id, welcomeUrl());
+}
+
 function openSplit(kontoId, tabId) {
   const cur = curTab();
   if (!cur || (kontoId === activeKonto && tabId === cur.id)) return;
@@ -824,7 +832,7 @@ function settingsMenu(at) {
     ] },
     { type: 'separator' },
     { label: t('extTitleM'), icon: 'puzzle', click: () => toggleExtPanel(true) },
-    { label: t('help'), icon: 'circle-help', accel: 'F1', click: () => newTab(activeKonto, welcomeUrl()) },
+    { label: t('help'), icon: 'circle-help', accel: 'F1', click: openWelcome },
     { label: t('checkUpdates'), icon: 'refresh-cw', click: () => checkUpdates(true) },
     { type: 'separator' },
     { label: `FMS ${app.getVersion()}`, enabled: false, muted: true }
@@ -984,7 +992,7 @@ function buildMenu() {
       { label: t('closeTabM'), accelerator: 'CmdOrCtrl+W', click: () => { const x = curTab(); if (x) closeTab(activeKonto, x.id); } },
       { label: t('newAccount'), accelerator: 'CmdOrCtrl+Shift+N', click: () => newKonto(false) },
       { label: t('newTemp'), accelerator: 'CmdOrCtrl+Alt+N', click: () => newKonto(true) },
-      { label: t('help'), accelerator: 'F1', click: () => newTab(activeKonto, welcomeUrl()) },
+      { label: t('help'), accelerator: 'F1', click: openWelcome },
       { label: t('nextTab'), accelerator: 'Ctrl+Tab', click: cycleTab(1) },
       { label: t('prevTab'), accelerator: 'Ctrl+Shift+Tab', click: cycleTab(-1) },
       { label: t('downloadsM'), accelerator: 'CmdOrCtrl+J', click: () => toggleDownloads() },
@@ -1093,6 +1101,7 @@ app.whenReady().then(() => {
   on('tab-menu', tabMenu);
   on('toggle-mute', toggleMute);
   on('open-pin', openPin);
+  on('open-welcome', openWelcome);
   on('pin-menu', pinMenu);
   on('move-tab', moveTab);
   on('move-konto', moveKonto);

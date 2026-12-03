@@ -10,9 +10,13 @@
 
   /* --- naglowek --- */
   header { height: 40px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 10px 0 14px; }
-  #logo { width: 22px; height: 22px; border-radius: 6px; }
-  #brand { font: 700 15px/1 var(--mono); letter-spacing: .14em; }
-  #brand span { color: var(--c); }
+  /* napis FMS. - klik otwiera strone powitalna w aktualnym koncie */
+  #brand { margin-left: -6px; padding: 5px 7px 5px 8px; border: 0; border-radius: 8px; background: transparent; color: var(--text);
+    font: 700 15px/1 var(--mono); letter-spacing: .14em; cursor: pointer; transition: background .15s; }
+  #brand span { color: var(--c); transition: text-shadow .2s; }
+  #brand:hover { background: var(--hover); }
+  #brand:hover span { text-shadow: 0 0 10px var(--c), 0 0 2px var(--c); }
+  #brand:active { transform: translateY(1px); }
   #settings { margin-left: auto; }
   #settings .ico { width: 17px; height: 17px; }
   /* --- nawigacja + adres --- */
@@ -141,8 +145,7 @@
 </head>
 <body>
   <header class="drag">
-    <img id="logo" src="../build/icon.png" alt="">
-    <div id="brand">FMS<span>.</span></div>
+    <button id="brand" data-tt="brandTip">FMS<span>.</span></button>
     <button class="iconbtn" id="settings" data-tt="settings"></button>
   </header>
   <div id="navrow">
