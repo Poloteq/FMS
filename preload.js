@@ -3,7 +3,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 const SEND = ['ui-ready', 'activate', 'new-tab', 'close-tab', 'new-konto', 'toggle-collapse', 'konto-menu',
   'rename-konto', 'navigate', 'back', 'forward', 'reload', 'stop',
-  'clear-data', 'devtools', 'win-min', 'win-max', 'win-close'];
+  'clear-data', 'devtools', 'win-min', 'win-max', 'win-close', 'set-engine', 'settings-menu'];
 const RECEIVE = ['state', 'focus-url', 'start-rename', 'toast'];
 
 contextBridge.exposeInMainWorld('api', {

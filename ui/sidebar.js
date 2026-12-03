@@ -6,6 +6,8 @@ let lastListKey = '';
 
 $('back').innerHTML = icon('arrow-left');
 $('forward').innerHTML = icon('arrow-right');
+$('settings').innerHTML = icon('settings');
+$('settings').onclick = () => api.send('settings-menu');
 
 function render() {
   if (!S) return;
@@ -16,7 +18,8 @@ function render() {
   $('back').disabled = !S.nav.canBack;
   $('forward').disabled = !S.nav.canForward;
   $('reload').innerHTML = icon(S.nav.loading ? 'x' : 'rotate-cw');
-  if (!urlEditing) $('url').value = S.nav.url;
+  if (!urlEditing) $('url').value = S.nav.url === 'fms://nowa' ? '' : S.nav.url;
+  $('url').placeholder = `Szukaj w ${S.engineName} lub adres`;
   const secure = /^https:/.test(S.nav.url);
   $('urlbox').classList.toggle('secure', secure);
   $('urlico').innerHTML = (ICONS[secure ? 'lock' : 'globe']);

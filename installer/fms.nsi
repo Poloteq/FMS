@@ -4,7 +4,7 @@ SetCompressor /SOLID lzma
 !include "MUI2.nsh"
 
 !define APP "FMS"
-!define VERSION "1.0.2"
+!define VERSION "1.1.0"
 !define EXE "FMS.exe"
 !define UNKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\pl.czarek.fms"
 
@@ -15,7 +15,7 @@ InstallDirRegKey HKCU "Software\${APP}" "InstallDir"
 RequestExecutionLevel user
 BrandingText "FMS ${VERSION}"
 
-VIProductVersion "1.0.2.0"
+VIProductVersion "1.1.0.0"
 VIAddVersionKey /LANG=1045 "ProductName" "FMS"
 VIAddVersionKey /LANG=1045 "FileDescription" "Instalator FMS"
 VIAddVersionKey /LANG=1045 "CompanyName" "polotek"

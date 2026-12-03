@@ -41,6 +41,7 @@ FMS solves this at the engine level. You create **accounts** in the sidebar, and
 | **Vertical sidebar** | Accounts collapse like folders, with a tab counter, a color and an options menu on right-click. |
 | **Account color** | The window frame glow and the badge at the top use the active account's color, so you always know where you are. |
 | **Developer tools** | Clear one account's data in a single click, hard reload without cache, DevTools (F12), "Open link in another account". |
+| **Your search engine** | Pick Brave Search, DuckDuckGo, Google, Startpage or Ecosia on first launch. Change it anytime with the ⚙ icon next to the logo. |
 | **Persistence** | Accounts, tabs and logins come back after a restart. Cookies are flushed to disk after every page load. |
 | **Full Chromium** | YouTube, streaming, WebGL and WebRTC all work just like in Chrome. |
 
@@ -101,6 +102,7 @@ preload.js       IPC bridge (allow-listed channels)
 ui/sidebar.*     sidebar
 ui/frame.*       window frame and top bar
 ui/welcome.html  welcome page (fms://witaj)
+ui/onboarding.*  first-launch search engine picker
 build/           app icon
 installer/       NSIS installer script
 ```

@@ -13,7 +13,17 @@ const SB = 272;      // szerokosc paska bocznego
 const GAP = 8;       // odstep wokol strony
 const RADIUS = 10;   // zaokraglenie strony
 
-const HOME = 'https://www.google.com';
+// ---- wyszukiwarki (wybierane przy pierwszym uruchomieniu, zmiana: ikona ustawien obok logo) ----
+const ENGINES = {
+  brave:      { name: 'Brave Search', short: 'Brave', home: 'https://search.brave.com',  search: 'https://search.brave.com/search?q=' },
+  duckduckgo: { name: 'DuckDuckGo', short: 'DuckDuckGo', home: 'https://duckduckgo.com',    search: 'https://duckduckgo.com/?q=' },
+  google:     { name: 'Google', short: 'Google', home: 'https://www.google.com',    search: 'https://www.google.com/search?q=' },
+  startpage:  { name: 'Startpage', short: 'Startpage', home: 'https://www.startpage.com', search: 'https://www.startpage.com/sp/search?query=' },
+  ecosia:     { name: 'Ecosia', short: 'Ecosia', home: 'https://www.ecosia.org',    search: 'https://www.ecosia.org/search?q=' }
+};
+let engine = null;                                    // null = jeszcze nie wybrano -> ekran wyboru
+const eng = () => ENGINES[engine] || ENGINES.google;
+const NEWTAB = 'fms://nowa';                          // "strona glowna wybranej wyszukiwarki"
 const WELCOME = pathToFileURL(path.join(__dirname, 'ui', 'welcome.html')).href;   // strona powitalna
 const disp = (u) => (u === WELCOME ? 'fms://witaj' : u);
 const COLORS = [
@@ -26,7 +36,7 @@ const COLORS = [
 // Bez "Electron" w user-agencie - strony widza zwykle Chrome
 app.userAgentFallback = app.userAgentFallback.replace(/\s?(Electron|FMS|fms)\/\S+/gi, '');
 
-let win, sidebar;
+let win, sidebar, onboarding = null;
 let konta = [];            // { id, name, color, collapsed, activeTab, tabs: [{ id, url, title, favicon, loading, view }] }
 let activeKonto = null;
 let configPath;
@@ -41,7 +51,7 @@ const curWC = () => { const t = curTab(); return t && t.view ? t.view.webContent
 function defaultConfig() {
   const list = [1, 2, 3].map((n) => ({
     id: 'konto' + n, name: 'Konto ' + n, color: COLORS[n - 1].hex, collapsed: false,
-    tabs: [{ id: uid('t'), url: n === 1 ? WELCOME : HOME, title: n === 1 ? 'Witaj w FMS' : 'Google' }]
+    tabs: [{ id: uid('t'), url: n === 1 ? WELCOME : NEWTAB, title: n === 1 ? 'Witaj w FMS' : 'Nowa karta' }]
   }));
   list.forEach((k) => { k.activeTab = k.tabs[0].id; });
   return { activeKonto: list[0].id, konta: list };
@@ -57,7 +67,7 @@ function loadConfig() {
 
 function configData() {
   return {
-    activeKonto,
+    activeKonto, engine,
     konta: konta.map((k) => ({
       id: k.id, name: k.name, color: k.color, collapsed: k.collapsed, activeTab: k.activeTab,
       tabs: k.tabs.map((t) => ({ id: t.id, url: disp(t.url), title: t.title }))
@@ -88,7 +98,7 @@ function pageRect() {
 function buildState() {
   const t = curTab();
   return {
-    activeKonto, maximized: win.isMaximized(), radius: RADIUS, colors: COLORS, sb: SB, top: TOP, page: pageRect(),
+    activeKonto, engine, engineName: eng().short, maximized: win.isMaximized(), radius: RADIUS, colors: COLORS, sb: SB, top: TOP, page: pageRect(),
     nav: { url: t ? disp(t.url) : '', title: t ? t.title : '', loading: !!(t && t.loading), ...navInfo(curWC()) },
     konta: konta.map((k) => ({
       id: k.id, name: k.name, color: k.color, collapsed: k.collapsed, activeTab: k.activeTab,
@@ -118,7 +128,7 @@ function toUrl(text) {
   if (/^(https?|file|about|chrome|view-source):/i.test(s)) return s;
   if (/^(localhost|127\.0\.0\.1|\[::1\]|192\.168\.|10\.)/i.test(s)) return 'http://' + s;
   if (!/\s/.test(s) && /\.[a-z]{2,}(:\d+)?(\/|$|\?)/i.test(s)) return 'https://' + s;
-  return 'https://www.google.com/search?q=' + encodeURIComponent(s);
+  return eng().search + encodeURIComponent(s);
 }
 
 function ensureView(k, t) {
@@ -154,7 +164,7 @@ function ensureView(k, t) {
 
   win.contentView.addChildView(t.view);
   t.view.setVisible(false);
-  wc.loadURL(t.url || HOME);
+  wc.loadURL(t.url === NEWTAB || !t.url ? eng().home : t.url);
   return t.view;
 }
 
@@ -176,6 +186,7 @@ function layout() {
   if (!win) return;
   const [, H] = win.getContentSize();
   sidebar.setBounds({ x: 0, y: 0, width: SB, height: H });
+  if (onboarding) { const [W] = win.getContentSize(); onboarding.setBounds({ x: 0, y: TOP, width: W, height: H - TOP }); }
   const t = curTab();
   if (t && t.view) t.view.setBounds(pageRect());
 }
@@ -193,7 +204,7 @@ function activate(kontoId, tabId) {
   save();
 }
 
-function newTab(kontoId, url = HOME, focus = true) {
+function newTab(kontoId, url = NEWTAB, focus = true) {
   const k = getKonto(kontoId);
   if (!k) return;
   const t = { id: uid('t'), url, title: 'Nowa karta' };
@@ -202,7 +213,7 @@ function newTab(kontoId, url = HOME, focus = true) {
   k.collapsed = false;
   if (focus) {
     activate(k.id, t.id);
-    if (url === HOME) focusUrl();
+    if (url === NEWTAB) focusUrl();
   } else { ensureView(k, t); push(); save(); }
 }
 
@@ -214,7 +225,7 @@ function closeTab(kontoId, tabId) {
   const wasActive = k.activeTab === tabId;
   destroyView(k.tabs[i]);
   k.tabs.splice(i, 1);
-  if (!k.tabs.length) k.tabs.push({ id: uid('t'), url: HOME, title: 'Nowa karta' });   // konto nigdy nie jest puste
+  if (!k.tabs.length) k.tabs.push({ id: uid('t'), url: NEWTAB, title: 'Nowa karta' });   // konto nigdy nie jest puste
   if (wasActive) k.activeTab = k.tabs[Math.min(i, k.tabs.length - 1)].id;
   if (k.id === activeKonto) activate(k.id); else { push(); save(); }
 }
@@ -225,7 +236,7 @@ function newKonto() {
   while (konta.some((k) => k.name === 'Konto ' + n)) n++;
   const used = new Set(konta.map((k) => k.color));
   const color = (COLORS.find((c) => !used.has(c.hex)) || COLORS[konta.length % COLORS.length]).hex;
-  const t = { id: uid('t'), url: HOME, title: 'Nowa karta' };
+  const t = { id: uid('t'), url: NEWTAB, title: 'Nowa karta' };
   const k = { id: uid('k'), name: 'Konto ' + n, color, collapsed: false, tabs: [t], activeTab: t.id };
   konta.push(k);
   activate(k.id);
@@ -278,6 +289,38 @@ function kontoMenu(id) {
   ]).popup({ window: win });
 }
 
+// ================= ustawienia (ikona obok logo) =================
+function settingsMenu() {
+  Menu.buildFromTemplate([
+    { label: 'Wyszukiwarka', submenu: Object.entries(ENGINES).map(([id, e]) => ({
+      label: e.name, type: 'radio', checked: engine === id,
+      click: () => { setEngine(id); win.webContents.send('toast', `Wyszukiwarka: ${e.name}`); } })) },
+    { label: 'Strona powitalna i pomoc', accelerator: 'F1', click: () => newTab(activeKonto, WELCOME) },
+    { type: 'separator' },
+    { label: `FMS ${app.getVersion()}`, enabled: false }
+  ]).popup({ window: win });
+}
+
+function setEngine(id) {
+  if (!ENGINES[id]) return;
+  engine = id; save(); push();
+  if (onboarding) {                                    // koniec ekranu wyboru -> pokaz przegladarke
+    win.contentView.removeChildView(onboarding);
+    onboarding.webContents.close();
+    onboarding = null;
+    const wc = curWC(); if (wc) wc.focus();
+  }
+}
+
+function showOnboarding() {
+  onboarding = new WebContentsView({ webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true } });
+  onboarding.setBackgroundColor('#0b0c10');
+  onboarding.webContents.loadFile(path.join(__dirname, 'ui', 'onboarding.html'));
+  win.contentView.addChildView(onboarding);            // na samym wierzchu
+  layout();
+  onboarding.webContents.once('did-finish-load', () => onboarding && onboarding.webContents.focus());
+}
+
 // ================= menu kontekstowe strony =================
 function goBack(wc) { const h = wc.navigationHistory; h ? h.goBack() : wc.goBack(); }
 function goForward(wc) { const h = wc.navigationHistory; h ? h.goForward() : wc.goForward(); }
@@ -300,7 +343,7 @@ function contextMenu(k, t, p) {
       { role: 'selectAll', label: 'Zaznacz wszystko' }, { type: 'separator' });
   } else if (p.selectionText) {
     items.push({ role: 'copy', label: 'Kopiuj' },
-      { label: `Szukaj w Google: "${p.selectionText.slice(0, 25)}"`, click: () => newTab(k.id, toUrl(p.selectionText)) },
+      { label: `Szukaj (${eng().name}): "${p.selectionText.slice(0, 25)}"`, click: () => newTab(k.id, toUrl(p.selectionText)) },
       { type: 'separator' });
   }
   items.push(
@@ -370,6 +413,7 @@ function focusUrl() {
 app.whenReady().then(() => {
   configPath = path.join(app.getPath('userData'), 'fms.json');
   const cfg = loadConfig();
+  engine = ENGINES[cfg.engine] ? cfg.engine : null;
 
   win = new BrowserWindow({
     width: 1400, height: 880, minWidth: 700, minHeight: 450,
@@ -388,10 +432,11 @@ app.whenReady().then(() => {
 
   konta = cfg.konta.map((k) => ({
     id: k.id, name: k.name, color: k.color, collapsed: !!k.collapsed, activeTab: k.activeTab,
-    tabs: (k.tabs && k.tabs.length ? k.tabs : [{ id: uid('t'), url: HOME, title: 'Google' }])
-      .map((t) => ({ id: t.id || uid('t'), url: (t.url === 'fms://witaj' ? WELCOME : t.url) || HOME, title: t.title || '', favicon: '', loading: false, view: null }))
+    tabs: (k.tabs && k.tabs.length ? k.tabs : [{ id: uid('t'), url: NEWTAB, title: 'Nowa karta' }])
+      .map((t) => ({ id: t.id || uid('t'), url: (t.url === 'fms://witaj' ? WELCOME : t.url) || NEWTAB, title: t.title || '', favicon: '', loading: false, view: null }))
   }));
   activate(getKonto(cfg.activeKonto) ? cfg.activeKonto : konta[0].id);
+  if (!engine) showOnboarding();                      // pierwszy start: najpierw wybor wyszukiwarki
 
   win.on('resize', () => { layout(); push(); });
   win.on('close', () => save(true));
@@ -400,6 +445,8 @@ app.whenReady().then(() => {
 
   const on = (ch, fn) => ipcMain.on(ch, (_e, ...a) => fn(...a));
   on('ui-ready', push);
+  on('set-engine', setEngine);
+  on('settings-menu', settingsMenu);
   on('activate', activate);
   on('new-tab', (id) => newTab(id || activeKonto));
   on('close-tab', closeTab);

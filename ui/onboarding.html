@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self'">
+<title>FMS - wybierz wyszukiwarkę</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  html, body { overflow: auto; }
+  body { display: grid; place-items: center; min-height: 100%;
+    background:
+      radial-gradient(800px 380px at 50% -60px, rgba(255,107,44,.2), transparent 70%),
+      linear-gradient(#ffffff05 1px, transparent 1px) 0 0 / 28px 28px,
+      linear-gradient(90deg, #ffffff05 1px, transparent 1px) 0 0 / 28px 28px,
+      var(--bg); }
+  main { width: 100%; max-width: 640px; padding: 40px 28px; animation: in .5s ease both; }
+  @keyframes in { from { opacity: 0; transform: translateY(10px); } }
+  .head { display: flex; align-items: center; gap: 16px; margin-bottom: 10px; }
+  .head img { width: 52px; height: 52px; border-radius: 13px; box-shadow: 0 0 30px rgba(255,107,44,.35); }
+  .kicker { font: 500 11px/1 var(--mono); letter-spacing: .22em; color: var(--c); margin-bottom: 8px; }
+  h1 { margin: 0; font-size: 30px; letter-spacing: -.02em; }
+  .lead { margin: 14px 0 26px; color: var(--dim); font-size: 14.5px; line-height: 1.6; }
+  .list { display: flex; flex-direction: column; gap: 8px; }
+  .opt { position: relative; display: flex; align-items: center; gap: 16px; width: 100%; padding: 14px 16px; text-align: left;
+    border-radius: 14px; border: 1px solid var(--line); background: #111318d0; cursor: pointer; transition: border-color .15s, background .15s, box-shadow .15s; }
+  .opt:hover { border-color: #2f3542; background: #151820; }
+  .opt.sel { border-color: rgba(var(--c-rgb), .75); background: rgba(var(--c-rgb), .07); box-shadow: 0 0 0 3px rgba(var(--c-rgb), .12), 0 0 30px rgba(var(--c-rgb), .12); }
+  .tile { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: 11px;
+    font: 700 17px/1 var(--mono); color: var(--text); background: #1b1e26; box-shadow: inset 0 0 0 1px #2a2f3a; }
+  .opt.sel .tile { color: #0b0c10; background: var(--c); box-shadow: 0 0 16px rgba(var(--c-rgb), .5); }
+  .txt { flex: 1; min-width: 0; }
+  .name { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 650; }
+  .tag { font: 500 10px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--c);
+    padding: 4px 7px; border-radius: 6px; background: rgba(var(--c-rgb), .1); box-shadow: inset 0 0 0 1px rgba(var(--c-rgb), .3); }
+  .tag.dim { color: var(--dim); background: #ffffff08; box-shadow: inset 0 0 0 1px #2a2f3a; }
+  .desc { margin-top: 5px; color: var(--dim); font-size: 13px; line-height: 1.45; }
+  .radio { width: 22px; height: 22px; flex: none; display: grid; place-items: center; border-radius: 50%; border: 1.5px solid #353b48; color: transparent; }
+  .radio .ico { width: 13px; height: 13px; }
+  .radio .ico svg { stroke-width: 3; }
+  .opt.sel .radio { border-color: var(--c); background: var(--c); color: #0b0c10; }
+  .foot { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 22px; }
+  .note { color: var(--faint); font-size: 12px; line-height: 1.5; }
+  #go { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 22px; border: 0; border-radius: 12px; flex: none;
+    background: var(--c); color: #0b0c10; font-size: 14px; font-weight: 700; cursor: pointer; box-shadow: 0 0 24px rgba(var(--c-rgb), .35);
+    transition: opacity .15s, transform .1s; }
+  #go .ico svg { stroke-width: 2.4; }
+  #go:active { transform: translateY(1px); }
+  #go:disabled { opacity: .35; cursor: default; box-shadow: none; }
+</style>
+</head>
+<body>
+<main>
+  <div class="head">
+    <img src="../build/icon.png" alt="">
+    <div>
+      <div class="kicker">FMS · PIERWSZE URUCHOMIENIE</div>
+      <h1>Wybierz wyszukiwarkę</h1>
+    </div>
+  </div>
+  <p class="lead">To, co wpiszesz w pasek adresu, a co nie jest adresem strony, trafi do tej wyszukiwarki. Otworzy się też w każdej nowej karcie.</p>
+
+  <div class="list" id="list">
+    <button class="opt" data-id="brave"><div class="tile">B</div><div class="txt">
+      <div class="name">Brave Search <span class="tag">Polecana</span></div>
+      <div class="desc">Własny, niezależny indeks. Bez śledzenia i profilowania.</div></div><div class="radio" data-i="check"></div></button>
+    <button class="opt" data-id="duckduckgo"><div class="tile">D</div><div class="txt">
+      <div class="name">DuckDuckGo <span class="tag dim">Prywatna</span></div>
+      <div class="desc">Najbardziej znana prywatna wyszukiwarka. Nie zapisuje historii wyszukiwań.</div></div><div class="radio" data-i="check"></div></button>
+    <button class="opt" data-id="google"><div class="tile">G</div><div class="txt">
+      <div class="name">Google <span class="tag dim">Klasyczna</span></div>
+      <div class="desc">Najwięcej wyników i najlepsza znajomość lokalnych stron. Personalizuje wyniki na podstawie aktywności.</div></div><div class="radio" data-i="check"></div></button>
+    <button class="opt" data-id="startpage"><div class="tile">S</div><div class="txt">
+      <div class="name">Startpage <span class="tag dim">Anonimowa</span></div>
+      <div class="desc">Wyniki z Google, ale bez śledzenia i bez zapisywania historii.</div></div><div class="radio" data-i="check"></div></button>
+    <button class="opt" data-id="ecosia"><div class="tile">E</div><div class="txt">
+      <div class="name">Ecosia <span class="tag dim">Eko</span></div>
+      <div class="desc">Zyski z reklam przeznacza na sadzenie drzew.</div></div><div class="radio" data-i="check"></div></button>
+  </div>
+
+  <div class="foot">
+    <div class="note">Zmienisz to w każdej chwili pod ikoną ⚙ obok logo FMS.</div>
+    <button id="go" disabled>Zaczynamy <span class="ico" data-i="arrow-right"></span></button>
+  </div>
+</main>
+<script src="icons.js"></script>
+<script src="common.js"></script>
+<script src="onboarding.js"></script>
+</body>
+</html>
