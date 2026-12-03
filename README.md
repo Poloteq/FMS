@@ -39,6 +39,7 @@ FMS solves this at the engine level. You create **accounts** in the sidebar, and
 | **Isolated accounts** | Each account is a separate persistent partition (`persist:<id>`): cookies, localStorage, IndexedDB, cache and service workers. |
 | **Temporary accounts** | A throwaway account that lives only in memory. Everything in it, logins included, disappears when FMS closes. |
 | **Split view** | Two tabs side by side, even from two different accounts. Right-click a tab → *Open side by side*. |
+| **Chrome extensions** | Install extensions straight from the Chrome Web Store, with an FMS-styled install prompt that lists permissions. Extension buttons and popups live in the top bar; a panel lets you enable, disable, open options or remove them. They work in every regular account, each with its own extension data. |
 | **Tabs per account** | Any number of tabs per account. Drag tabs and accounts to reorder them. |
 | **Pinned sites** | Pin your go-to sites to an account and open them with one click. |
 | **Account color** | The window frame glow and the badge at the top use the active account's color, so you always know where you are. |
@@ -117,6 +118,8 @@ ui/welcome.html  welcome page (fms://witaj)
 ui/onboarding.*  first launch: language and search engine
 ui/confirm.*     delete / clear account with a confirmation code
 ui/menu.*        custom menus (account, tab, settings, page)
+extensions.js    Chrome extensions: loading into every account, web store installs
+ui/extensions.*  extensions panel, ui/extinstall.* install prompt
 ui/findbar.*     find in page
 ui/downloads.*   downloads panel
 ui/i18n.js       English and Polish translations
@@ -139,8 +142,9 @@ npm run installer    # installer: dist/FMS-Setup.exe (requires NSIS)
 
 - Google sign-in is sometimes blocked in Electron-based apps ("This browser or app may not be secure"). Signing in with email and password works normally.
 - Chromium engine updates arrive with new FMS releases (installed automatically from v1.3.0), not on Chrome's schedule. FMS is not meant to be your main browser for banking.
+- Most Chrome extensions work, but not all: FMS supports the common extension APIs (popups, content scripts, storage, tabs, cookies, context menus), not every Chrome API. Temporary accounts cannot use extensions (Chromium limitation for in-memory sessions).
 - Windows only for now.
 
 ## License
 
-[MIT](LICENSE) © 2026 polotek. Icons: [Lucide](https://lucide.dev) (ISC). Fonts: Inter, JetBrains Mono (OFL).
+[MIT](LICENSE) © 2026 polotek. Chrome extension support: [electron-chrome-extensions and electron-chrome-web-store](https://github.com/samuelmaddock/electron-browser-shell) (MIT). Icons: [Lucide](https://lucide.dev) (ISC). Fonts: Inter, JetBrains Mono (OFL).

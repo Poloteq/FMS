@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src * data:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src * data: crx:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self'">
 <title>FMS</title>
 <link rel="stylesheet" href="base.css">
 <style>
@@ -59,6 +59,15 @@
   #zoompill .ico { width: 13px; height: 13px; }
   #fsbtn { display: none; }
   #fsbtn.show { display: flex; color: #fff; border-color: rgba(var(--c-rgb), .6); background: rgba(var(--c-rgb), .18); }
+  /* przyciski rozszerzen Chrome (komponent z electron-chrome-extensions) */
+  #actions { display: flex; align-items: center; gap: 2px; -webkit-app-region: no-drag; }
+  #actions.off { display: none; }
+  browser-action-list { display: flex; gap: 2px; }
+  browser-action-list::part(action) { width: 28px; height: 28px; border-radius: 7px; background-size: 16px; background-color: transparent; }
+  browser-action-list::part(action):hover { background-color: var(--hover); }
+  browser-action-list::part(badge) { font: 700 9px/1 var(--mono); border-radius: 4px; }
+  #extbtn { padding: 0 8px; }
+  #extbtn.on { color: var(--text); border-color: rgba(var(--c-rgb), .5); background: rgba(var(--c-rgb), .08); }
   #endsplit { display: none; }
   #endsplit.show { display: flex; color: var(--text); border-color: rgba(var(--c-rgb), .45); }
 
@@ -85,6 +94,7 @@
     <div id="chip"><i></i><span id="kname"></span></div>
     <span id="sep">/</span>
     <div id="title"></div>
+    <div id="actions"><span id="actslot"></span><button class="tbtn" id="extbtn" data-tt="extTip"><span class="ico" data-i="puzzle"></span></button></div>
     <button class="tbtn" id="fsbtn" data-tt="fsBtnTip"><span class="ico" data-i="maximize"></span><span data-t="fsBtn"></span></button>
     <button class="tbtn" id="endsplit"><span class="ico" data-i="columns-2"></span><span data-t="endSplit"></span></button>
     <button class="tbtn" id="clear" data-tt="clearDataTip"><span class="ico" data-i="brush-cleaning"></span><span data-t="clearData"></span></button>

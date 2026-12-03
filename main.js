@@ -1,5 +1,5 @@
 // FMS - przegladarka z kontami. Kazde konto = osobne cookies/loginy, w srodku dowolne karty.
-const { app, BrowserWindow, WebContentsView, ipcMain, session, Menu, clipboard, nativeTheme, shell, net, screen, webContents } = require('electron');
+const { app, BrowserWindow, WebContentsView, ipcMain, session, Menu, clipboard, nativeTheme, shell, net, screen, webContents, dialog } = require('electron');
 const path = require('path');
 const os = require('os');
 const { spawn } = require('child_process');
@@ -7,6 +7,7 @@ const { pathToFileURL } = require('url');
 const crypto = require('crypto');
 const fs = require('fs');
 const I18N = require('./ui/i18n.js');
+const createExtensions = require('./extensions.js');
 
 app.setName('FMS');
 nativeTheme.themeSource = 'dark';
@@ -45,7 +46,11 @@ const fromDisp = (u) => (/^fms:\/\/(witaj|welcome|pomoc|help)/i.test(u || '') ? 
 // Bez "Electron" w user-agencie - strony widza zwykle Chrome
 app.userAgentFallback = app.userAgentFallback.replace(/\s?(Electron|FMS|fms)\/\S+/gi, '');
 
-let win, sidebar, onboarding = null, modal = null, findView = null, dlView = null, menuView = null;
+let win, sidebar, onboarding = null, modal = null, findView = null, dlView = null, menuView = null, extView = null, extModal = null;
+let exts = null;            // rozszerzenia Chrome (extensions.js)
+let extCfg = { disabled: [], unpacked: [] };
+let extOpen = false, extClosedAt = 0, extHeight = 260;
+let extInstallResolve = null;
 let pending = null;        // { mode: 'delete'|'clear', id, code } - akcja czekajaca na przepisanie kodu
 let konta = [];            // { id, name, color, collapsed, activeTab, temp, pins: [{url,title,favicon}], tabs: [{ id, url, title, favicon, loading, audible, view }] }
 let activeKonto = null;
@@ -97,7 +102,7 @@ function configData() {
   const saved = konta.filter((k) => !k.temp);                      // tymczasowe konta nie sa zapisywane
   const act = getKonto(activeKonto);
   return {
-    activeKonto: act && !act.temp ? activeKonto : (saved[0] && saved[0].id), engine, lang, zoomDefault, zoomMap, fsMode,
+    activeKonto: act && !act.temp ? activeKonto : (saved[0] && saved[0].id), engine, lang, zoomDefault, zoomMap, fsMode, extensions: extCfg,
     konta: saved.map((k) => ({
       id: k.id, name: k.name, color: k.color, collapsed: k.collapsed, activeTab: k.activeTab, pins: k.pins,
       tabs: k.tabs.map((x) => ({ id: x.id, url: disp(x.url), title: x.title }))
@@ -155,6 +160,7 @@ function buildState() {
   return {
     lang: L(), activeKonto, engine, engineName: eng().short, maximized: win.isMaximized(), radius: RADIUS, sb: SB, top: TOP,
     version: app.getVersion(), split: !!split, dl: dlSummary(), dlOpen, update,
+    ext: extState(), extOpen,
     zoom: curZoom(), zoomDefault, fs: !!full, fsScreen: !!(full && full.screen),
     panes: panes().map((p) => { const k = p.ref && getKonto(p.ref.k); return { rect: p.rect, active: p.active, color: k ? k.color : '#ff6b2c' }; }),
     nav: { url: x ? disp(x.url) : '', title: x ? x.title : '', loading: !!(x && x.loading), ...navInfo(curWC()) },
@@ -189,7 +195,7 @@ function makeView(file, bg = '#00000000') {
   return v;
 }
 const raise = (v) => { if (v) win.contentView.addChildView(v); };   // dodanie istniejacego widoku = na wierzch
-function raiseOverlays() { raise(sidebar); raise(findView); raise(dlView); raise(onboarding); raise(modal); raise(menuView); }
+function raiseOverlays() { raise(sidebar); raise(findView); raise(dlView); raise(extView); raise(onboarding); raise(modal); raise(extModal); raise(menuView); }
 
 // ================= karty =================
 function toUrl(text) {
@@ -212,11 +218,13 @@ function hookSession(ses) {
 function ensureView(k, x) {
   if (x.view) return x.view;
   const partition = partitionOf(k);
+  if (exts) exts.forKonto(k, partition);           // API rozszerzen w sesji konta - przed pierwsza karta
   x.view = new WebContentsView({ webPreferences: { partition, contextIsolation: true, sandbox: true } });
   if (typeof x.view.setBorderRadius === 'function') x.view.setBorderRadius(RADIUS);
   x.view.setBackgroundColor('#ffffff');
   const wc = x.view.webContents;
   hookSession(wc.session);
+  if (exts && !k.temp) exts.addTab(wc, wc.session);
 
   wc.setWindowOpenHandler(({ url, disposition }) => {
     if (disposition === 'new-window') {        // prawdziwe okienko (np. logowanie) - te same cookies
@@ -292,6 +300,8 @@ function layout() {
     findView.setBounds({ x: ap.rect.x + ap.rect.width - w - 4, y: ap.rect.y, width: w, height: 72 });
   }
   if (menuView) menuView.setBounds({ x: 0, y: 0, width: W, height: H });
+  if (extView) extView.setBounds({ x: W - 470, y: TOP - 14, width: 470, height: Math.min(extHeight, H - TOP) });
+  if (extModal) extModal.setBounds({ x: 0, y: 0, width: W, height: H });
   if (dlView) dlView.setBounds({ x: W - 440, y: TOP - 14, width: 440, height: Math.min(dlHeight, H - TOP) });
 }
 
@@ -315,6 +325,7 @@ function activate(kontoId, tabId) {
   ensureView(k, x);
   show();
   x.view.webContents.focus();
+  if (exts && !k.temp) exts.selectTab(x.view.webContents, x.view.webContents.session);
   save();
 }
 
@@ -329,6 +340,7 @@ function newTab(kontoId, url = NEWTAB, focus = true) {
     activate(k.id, x.id);
     if (url === NEWTAB) focusUrl();
   } else { ensureView(k, x); push(); save(); }
+  return x;
 }
 
 function closeTab(kontoId, tabId) {
@@ -567,6 +579,84 @@ function exitPageFs() {
 }
 function toggleWindowFs() { if (full) exitPageFs(); else win.setFullScreen(!win.isFullScreen()); }
 
+// ================= rozszerzenia Chrome =================
+function extCtx() {
+  return {
+    win: () => win,
+    getConfig: () => extCfg,
+    setConfig: (patch) => { extCfg = { ...extCfg, ...patch }; save(); },
+    getKontoBySession: (ses) => konta.find((k) => !k.temp && session.fromPartition(partitionOf(k)) === ses),
+    createTab: (k, url, active) => { const x = newTab(k.id, url, active); return x.view.webContents; },
+    findTabByWC: (wc) => { for (const k of konta) for (const x of k.tabs) if (x.view && x.view.webContents === wc) return { k, x }; return null; },
+    activate, closeTab,
+    confirmInstall,
+    onChange: () => pushExt()
+  };
+}
+const extTargetKonto = () => { const k = curKonto(); return k && !k.temp ? k : (konta.find((x) => !x.temp) || k); };
+function extState() {
+  const k = curKonto(); const wc = curWC();
+  return { available: !!(k && !k.temp), partition: k && !k.temp ? partitionOf(k) : '', tabId: wc ? wc.id : -1 };
+}
+
+let extTimer;
+function pushExt() {
+  if (extTimer) return;
+  extTimer = setTimeout(() => {
+    extTimer = null;
+    push();
+    if (extView && alive(extView.webContents)) extView.webContents.send('ext-state', { lang: L(), list: exts.list(), temp: !!(curKonto() || {}).temp, konto: (extTargetKonto() || {}).name || '' });
+  }, 120);
+}
+
+function toggleExtPanel(force) {
+  const open = typeof force === 'boolean' ? force : !extOpen;
+  if (open && !extView) {
+    extView = makeView('extensions.html');
+    extView.webContents.once('did-finish-load', () => { pushExt(); if (extOpen) extView.webContents.focus(); });
+  }
+  extOpen = open;
+  if (extView) {
+    extView.setVisible(open);
+    if (open) { raise(extView); extView.webContents.focus(); pushExt(); }
+  }
+  layout(); push();
+}
+
+async function pickUnpacked() {
+  toggleExtPanel(false);
+  const r = await dialog.showOpenDialog(win, { properties: ['openDirectory'], title: t('extUnpacked') });
+  if (r.canceled || !r.filePaths[0]) return;
+  const ok = await exts.addUnpacked(r.filePaths[0]);
+  toast(ok ? t('extAdded') : t('extBadFolder'));
+}
+
+// Potwierdzenie instalacji ze sklepu - wlasne okno FMS zamiast systemowego
+function confirmInstall(d) {
+  if (extModal || extInstallResolve) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    extInstallResolve = resolve;
+    const m = d.manifest || {};
+    const perms = [...(m.permissions || []), ...(m.host_permissions || []),
+      ...((m.content_scripts || []).flatMap((c) => c.matches || []))].filter((v, i, a) => typeof v === 'string' && a.indexOf(v) === i);
+    extModal = makeView('extinstall.html');
+    extModal.webContents.once('did-finish-load', () => {
+      if (!extModal) return;
+      extModal.webContents.send('ext-install', { lang: L(), name: d.localizedName || m.name || '', icon: d.icon && !d.icon.isEmpty() ? d.icon.toDataURL() : '', perms });
+      extModal.webContents.focus();
+    });
+    raise(extModal);
+    layout();
+  });
+}
+function answerInstall(ok) {
+  if (extModal) { disposeView(extModal); extModal = null; }
+  const r = extInstallResolve; extInstallResolve = null;
+  if (r) r(ok);
+  if (ok) toast(t('extInstalling'));
+  const wc = curWC(); if (wc) wc.focus();
+}
+
 // ================= szukanie na stronie (Ctrl+F) =================
 function openFind() {
   const wc = curWC();
@@ -733,6 +823,7 @@ function settingsMenu(at) {
       { label: t('fsWindow'), type: 'radio', checked: fsMode === 'window', click: () => { fsMode = 'window'; save(); } }
     ] },
     { type: 'separator' },
+    { label: t('extTitleM'), icon: 'puzzle', click: () => toggleExtPanel(true) },
     { label: t('help'), icon: 'circle-help', accel: 'F1', click: () => newTab(activeKonto, welcomeUrl()) },
     { label: t('checkUpdates'), icon: 'refresh-cw', click: () => checkUpdates(true) },
     { type: 'separator' },
@@ -818,6 +909,15 @@ function contextMenu(k, x, p) {
     { type: 'separator' },
     { label: t('inspect'), icon: 'code-xml', accel: 'F12', click: () => wc.inspectElement(p.x, p.y) }
   );
+  // pozycje dodane przez rozszerzenia (chrome.contextMenus)
+  if (exts && !k.temp) {
+    const conv = (mi) => mi.type === 'separator' ? { type: 'separator' }
+      : { label: mi.label, enabled: mi.enabled !== false, icon: 'puzzle', submenu: mi.submenu && mi.submenu.items ? mi.submenu.items.map(conv) : null,
+          click: mi.click ? () => mi.click(mi, win, wc) : null };
+    let extra = [];
+    try { extra = exts.contextItems(wc, p) || []; } catch {}
+    if (extra.length) items.unshift(...extra.map(conv), { type: 'separator' });
+  }
   popupMenu(items);
 }
 
@@ -934,14 +1034,18 @@ app.whenReady().then(() => {
   if (ZSTEPS.includes(cfg.zoomDefault)) zoomDefault = cfg.zoomDefault;
   if (cfg.zoomMap && typeof cfg.zoomMap === 'object') zoomMap = cfg.zoomMap;
   if (cfg.fsMode === 'window') fsMode = 'window';
+  if (cfg.extensions && typeof cfg.extensions === 'object') extCfg = { disabled: cfg.extensions.disabled || [], unpacked: cfg.extensions.unpacked || [] };
 
   win = new BrowserWindow({
     width: 1400, height: 880, minWidth: 760, minHeight: 480,
     title: 'FMS', backgroundColor: '#0b0c10',
     icon: path.join(__dirname, 'build', 'icon.png'),
     titleBarStyle: 'hidden',          // bez systemowego paska - wlasne przyciski okna w ui/frame.html
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true }
+    // ramka: preload z obsluga przyciskow rozszerzen (<browser-action-list>) - wymaga sandbox: false; laduje tylko lokalne pliki FMS
+    webPreferences: { preload: path.join(__dirname, 'preload-frame.js'), contextIsolation: true, sandbox: false }
   });
+  exts = createExtensions(extCtx());
+  exts.handleCRX(session.defaultSession);         // ikony rozszerzen (crx://) w ramce
   win.loadFile(path.join(__dirname, 'ui', 'frame.html'));
 
   sidebar = makeView('sidebar.html');        // przezroczysty - poswiata z ramki przechodzi pod paskiem
@@ -1025,6 +1129,15 @@ app.whenReady().then(() => {
   on('zoom-reset', () => setZoom(zoomDefault));
   on('zoom-step', (d) => changeZoom(d > 0 ? 1 : -1));
   on('fs-screen', () => { if (full && !full.screen) goScreenFs(); });
+  on('ext-toggle', () => { if (!extOpen && Date.now() - extClosedAt < 300) return; toggleExtPanel(); });
+  on('ext-close', () => { if (extOpen) { extClosedAt = Date.now(); toggleExtPanel(false); } });
+  on('ext-size', (h) => { extHeight = Math.max(160, Math.min(620, Number(h) || 260)); layout(); });
+  on('ext-enable', async (key, v) => { await exts.setEnabled(key, !!v); pushExt(); });
+  on('ext-remove', async (key) => { await exts.remove(key); pushExt(); toast(t('extRemoved')); });
+  on('ext-options', (url) => { if (url) { toggleExtPanel(false); newTab(extTargetKonto().id, url); } });
+  on('ext-store', () => { toggleExtPanel(false); newTab(extTargetKonto().id, exts.WEBSTORE); });
+  on('ext-unpacked', pickUnpacked);
+  on('ext-install-answer', (ok) => answerInstall(!!ok));
   on('win-min', () => win.minimize());
   on('win-max', () => (win.isMaximized() ? win.unmaximize() : win.maximize()));
   on('win-close', () => win.close());

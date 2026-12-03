@@ -28,6 +28,23 @@ api.on('state', (s) => {
   $('wmax').title = T(s.maximized ? 'restore' : 'maximize');
   $('endsplit').classList.toggle('show', !!s.split);
   $('fsbtn').classList.toggle('show', !!s.fs && !s.fsScreen);
+  // przyciski rozszerzen: dla sesji aktywnego konta i jego aktywnej karty
+  $('extbtn').classList.toggle('on', !!s.extOpen);
+  if (window.browserAction && s.ext) {
+    const slot = $('actslot');
+    let list = slot.querySelector('browser-action-list');
+    if (!s.ext.available) { if (list) list.remove(); }
+    else {
+      if (!list || list.getAttribute('partition') !== s.ext.partition) {
+        if (list) list.remove();
+        list = document.createElement('browser-action-list');
+        list.setAttribute('partition', s.ext.partition);
+        list.setAttribute('alignment', 'bottom left');
+        slot.appendChild(list);
+      }
+      if (s.ext.tabId >= 0 && list.getAttribute('tab') !== String(s.ext.tabId)) list.setAttribute('tab', String(s.ext.tabId));
+    }
+  }
   $('zoompill').style.left = Math.round(a.rect.x + a.rect.width / 2 - 70) + 'px';
   if (pillShown) $('zoomtxt').textContent = T('zoomPill', { p: s.zoom });
 
@@ -48,6 +65,7 @@ api.on('zoom-pill', (p) => { $('zoomtxt').textContent = T('zoomPill', { p }); pi
 $('zminus').onclick = () => { api.send('zoom-step', -1); hidePillLater(1800); };
 $('zplus').onclick = () => { api.send('zoom-step', 1); hidePillLater(1800); };
 $('fsbtn').onclick = () => api.send('fs-screen');
+$('extbtn').onclick = () => api.send('ext-toggle');
 api.on('toast', (msg) => {
   const el = $('toast'); el.textContent = msg; el.classList.add('show');
   clearTimeout(tt); tt = setTimeout(() => el.classList.remove('show'), 2600);

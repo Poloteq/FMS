@@ -1,7 +1,7 @@
 {
   "name": "fms",
   "productName": "FMS",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "FMS - multi-account browser: kazde konto to osobna sesja (cookies, loginy, storage)",
   "main": "main.js",
   "scripts": {
@@ -29,6 +29,8 @@
     "files": [
       "main.js",
       "preload.js",
+      "preload-frame.js",
+      "extensions.js",
       "ui/**/*",
       "build/icon.png"
     ],
@@ -56,5 +58,9 @@
       "artifactName": "FMS-Setup-${version}.exe"
     }
   },
-  "license": "MIT"
+  "license": "MIT",
+  "dependencies": {
+    "electron-chrome-extensions": "4.10.0",
+    "electron-chrome-web-store": "0.13.0"
+  }
 }
