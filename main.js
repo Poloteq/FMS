@@ -57,6 +57,13 @@ let dlHeight = 200;       // wysokosc panelu Pobrane (zglaszana przez sam panel)
 let downloads = [];        // { id, name, path, received, total, state, konto, color }
 const dlItems = new Map(); // id -> DownloadItem
 let update = null;         // { version, url, status, progress }
+// ---- zoom: domyslny dla wszystkich stron + zapamietany dla kazdej strony osobno ----
+const ZSTEPS = [30, 50, 60, 67, 70, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300];
+let zoomDefault = 70;      // %
+let zoomMap = {};          // host -> %
+// ---- pelny ekran filmow ----
+let fsMode = 'screen';     // 'screen' = caly monitor, 'window' = w obszarze strony
+let full = null;           // { k, t, screen, wasFull } - film w pelnym ekranie
 let configPath;
 
 const uid = (p) => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -90,7 +97,7 @@ function configData() {
   const saved = konta.filter((k) => !k.temp);                      // tymczasowe konta nie sa zapisywane
   const act = getKonto(activeKonto);
   return {
-    activeKonto: act && !act.temp ? activeKonto : (saved[0] && saved[0].id), engine, lang,
+    activeKonto: act && !act.temp ? activeKonto : (saved[0] && saved[0].id), engine, lang, zoomDefault, zoomMap, fsMode,
     konta: saved.map((k) => ({
       id: k.id, name: k.name, color: k.color, collapsed: k.collapsed, activeTab: k.activeTab, pins: k.pins,
       tabs: k.tabs.map((x) => ({ id: x.id, url: disp(x.url), title: x.title }))
@@ -148,6 +155,7 @@ function buildState() {
   return {
     lang: L(), activeKonto, engine, engineName: eng().short, maximized: win.isMaximized(), radius: RADIUS, sb: SB, top: TOP,
     version: app.getVersion(), split: !!split, dl: dlSummary(), dlOpen, update,
+    zoom: curZoom(), zoomDefault, fs: !!full, fsScreen: !!(full && full.screen),
     panes: panes().map((p) => { const k = p.ref && getKonto(p.ref.k); return { rect: p.rect, active: p.active, color: k ? k.color : '#ff6b2c' }; }),
     nav: { url: x ? disp(x.url) : '', title: x ? x.title : '', loading: !!(x && x.loading), ...navInfo(curWC()) },
     konta: konta.map((k) => ({
@@ -233,6 +241,10 @@ function ensureView(k, x) {
   wc.on('did-fail-load', (_e, code, desc, _url, isMain) => { if (isMain && code !== -3) { x.title = t('error', { e: desc }); push(); } });
   wc.on('audio-state-changed', (e) => { x.audible = !!(e && e.audible); push(); });
   wc.on('context-menu', (_e, p) => contextMenu(k, x, p));
+  wc.on('did-navigate', () => applyZoom(wc));
+  wc.on('zoom-changed', (_e, dir) => { if (wc === curWC()) changeZoom(dir === 'in' ? 1 : -1); });   // Ctrl + kolko myszy
+  wc.on('enter-html-full-screen', () => enterFs(k, x));
+  wc.on('leave-html-full-screen', () => leaveFs());
   wc.on('focus', () => {                        // klik w druga polowe podzielonego widoku = ta karta aktywna
     if (split && !(activeKonto === k.id && k.activeTab === x.id) && [split.L, split.R].some((r) => r.k === k.id && r.t === x.id)) activate(k.id, x.id);
   });
@@ -270,6 +282,10 @@ function layout() {
     const k = p.ref && getKonto(p.ref.k); const x = k && getTab(k, p.ref.t);
     if (x && x.view) x.view.setBounds(p.rect);
   }
+  if (full && full.screen) {                              // film na caly monitor: ta jedna strona na calosc okna
+    const fk = getKonto(full.k); const fx = fk && getTab(fk, full.t);
+    if (fx && fx.view) { fx.view.setBounds({ x: 0, y: 0, width: W, height: H }); }
+  }
   const ap = ps.find((p) => p.active) || ps[0];
   if (findView) {
     const w = Math.min(420, ap.rect.width - 10);
@@ -292,6 +308,7 @@ function activate(kontoId, tabId) {
   activeKonto = k.id;
   if (split && split.L.k === split.R.k && split.L.t === split.R.t) split = null;
   if (findOpen) closeFind();
+  if (full) exitPageFs();
   for (const p of panes()) { const kk = getKonto(p.ref.k); const xx = kk && getTab(kk, p.ref.t); if (xx) ensureView(kk, xx); }
   const x = curTab();
   ensureView(k, x);
@@ -485,6 +502,60 @@ function moveKonto(kontoId, to) {
   push(); save();
 }
 
+// ================= zoom =================
+const hostOf = (wc) => { try { const u = new URL(wc.getURL()); return u.protocol === 'file:' ? 'fms' : u.host; } catch { return ''; } };
+const zoomFor = (h) => (zoomMap[h] != null ? zoomMap[h] : zoomDefault);
+function curZoom() { const wc = curWC(); return wc ? zoomFor(hostOf(wc)) : zoomDefault; }
+function applyZoom(wc) { if (alive(wc)) wc.setZoomFactor(zoomFor(hostOf(wc)) / 100); }
+function applyZoomAll() { for (const k of konta) for (const x of k.tabs) if (x.view) applyZoom(x.view.webContents); }
+function setZoom(p) {
+  const wc = curWC();
+  if (!wc) return;
+  const h = hostOf(wc);
+  if (p === zoomDefault) delete zoomMap[h]; else zoomMap[h] = p;
+  for (const k of konta) for (const x of k.tabs) if (x.view && hostOf(x.view.webContents) === h) applyZoom(x.view.webContents);
+  win.webContents.send('zoom-pill', p);
+  push(); save();
+}
+function changeZoom(dir) {
+  const cur = curZoom();
+  const next = dir > 0 ? ZSTEPS.find((z) => z > cur) : [...ZSTEPS].reverse().find((z) => z < cur);
+  if (next) setZoom(next);
+}
+function setZoomDefault(p) { zoomDefault = p; applyZoomAll(); push(); save(); toast(t('zoomPill', { p })); }
+
+// ================= pelny ekran filmow =================
+function enterFs(k, x) {
+  full = { k: k.id, t: x.id, screen: fsMode === 'screen', wasFull: win.isFullScreen() };
+  if (full.screen) goScreenFs();
+  push();
+}
+function goScreenFs() {
+  const k = getKonto(full.k); const x = k && getTab(k, full.t);
+  if (!x || !x.view) return;
+  full.screen = true;
+  if (typeof x.view.setBorderRadius === 'function') x.view.setBorderRadius(0);
+  raise(x.view);                                      // nad paskiem bocznym
+  if (!win.isFullScreen()) win.setFullScreen(true);
+  layout(); push();
+}
+function leaveFs() {
+  if (!full) return;
+  const k = getKonto(full.k); const x = k && getTab(k, full.t);
+  const wasScreen = full.screen, wasFull = full.wasFull;
+  full = null;
+  if (x && x.view && typeof x.view.setBorderRadius === 'function') x.view.setBorderRadius(RADIUS);
+  if (wasScreen && !wasFull && win.isFullScreen()) win.setFullScreen(false);
+  raiseOverlays();
+  layout(); push();
+}
+function exitPageFs() {
+  const k = full && getKonto(full.k); const x = k && getTab(k, full.t);
+  if (x && x.view) x.view.webContents.executeJavaScript('document.fullscreenElement && document.exitFullscreen()').catch(() => {});
+  leaveFs();
+}
+function toggleWindowFs() { if (full) exitPageFs(); else win.setFullScreen(!win.isFullScreen()); }
+
 // ================= szukanie na stronie (Ctrl+F) =================
 function openFind() {
   const wc = curWC();
@@ -644,6 +715,12 @@ function settingsMenu() {
       { label: 'English', type: 'radio', checked: L() === 'en', click: () => setLang('en', true) },
       { label: 'Polski', type: 'radio', checked: L() === 'pl', click: () => setLang('pl', true) }
     ] },
+    { label: t('zoomDefault'), submenu: [50, 60, 67, 70, 75, 80, 90, 100, 110, 125].map((p) => ({
+      label: p + '%', type: 'radio', checked: zoomDefault === p, click: () => setZoomDefault(p) })) },
+    { label: t('fsMode'), submenu: [
+      { label: t('fsScreen'), type: 'radio', checked: fsMode === 'screen', click: () => { fsMode = 'screen'; save(); } },
+      { label: t('fsWindow'), type: 'radio', checked: fsMode === 'window', click: () => { fsMode = 'window'; save(); } }
+    ] },
     { label: t('help'), accelerator: 'F1', click: () => newTab(activeKonto, welcomeUrl()) },
     { label: t('checkUpdates'), click: () => checkUpdates(true) },
     { type: 'separator' },
@@ -769,10 +846,12 @@ function buildMenu() {
       { label: t('devtools'), accelerator: 'F12', click: onWC((wc) => wc.toggleDevTools()) },
       hidden('CmdOrCtrl+Shift+I', onWC((wc) => wc.toggleDevTools())),
       { type: 'separator' },
-      { label: t('zoomIn'), accelerator: 'CmdOrCtrl+=', click: onWC((wc) => wc.setZoomLevel(wc.getZoomLevel() + 0.5)) },
-      hidden('CmdOrCtrl+Plus', onWC((wc) => wc.setZoomLevel(wc.getZoomLevel() + 0.5))),
-      { label: t('zoomOut'), accelerator: 'CmdOrCtrl+-', click: onWC((wc) => wc.setZoomLevel(wc.getZoomLevel() - 0.5)) },
-      { label: t('zoomReset'), accelerator: 'CmdOrCtrl+0', click: onWC((wc) => wc.setZoomLevel(0)) }
+      { label: t('zoomIn'), accelerator: 'CmdOrCtrl+=', click: () => changeZoom(1) },
+      hidden('CmdOrCtrl+Plus', () => changeZoom(1)),
+      hidden('CmdOrCtrl+Shift+=', () => changeZoom(1)),
+      { label: t('zoomOut'), accelerator: 'CmdOrCtrl+-', click: () => changeZoom(-1) },
+      { label: t('zoomReset'), accelerator: 'CmdOrCtrl+0', click: () => setZoom(zoomDefault) },
+      { label: t('winFull'), accelerator: 'F11', click: toggleWindowFs }
     ] },
     { label: t('mEdit'), submenu: [
       { role: 'undo', label: t('undo') }, { role: 'redo', label: t('redo') }, { type: 'separator' },
@@ -795,6 +874,9 @@ app.whenReady().then(() => {
   const cfg = loadConfig();
   engine = ENGINES[cfg.engine] ? cfg.engine : null;
   lang = I18N.D[cfg.lang] ? cfg.lang : null;
+  if (ZSTEPS.includes(cfg.zoomDefault)) zoomDefault = cfg.zoomDefault;
+  if (cfg.zoomMap && typeof cfg.zoomMap === 'object') zoomMap = cfg.zoomMap;
+  if (cfg.fsMode === 'window') fsMode = 'window';
 
   win = new BrowserWindow({
     width: 1400, height: 880, minWidth: 760, minHeight: 480,
@@ -877,6 +959,9 @@ app.whenReady().then(() => {
   on('dl-size', (h) => { dlHeight = Math.max(80, Math.min(560, Number(h) || 200)); layout(); });
   on('dl-clear', () => { downloads = downloads.filter((d) => d.state === 'progressing' || d.state === 'paused'); pushDl(); });
   on('update-install', installUpdate);
+  on('zoom-reset', () => setZoom(zoomDefault));
+  on('zoom-step', (d) => changeZoom(d > 0 ? 1 : -1));
+  on('fs-screen', () => { if (full && !full.screen) goScreenFs(); });
   on('win-min', () => win.minimize());
   on('win-max', () => (win.isMaximized() ? win.unmaximize() : win.maximize()));
   on('win-close', () => win.close());

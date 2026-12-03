@@ -27,6 +27,10 @@ function render() {
   $('urlbox').classList.toggle('secure', secure);
   $('urlico').innerHTML = ICONS[secure ? 'lock' : 'globe'];
   $('kcount').textContent = S.konta.length;
+  const zoomed = S.zoom !== S.zoomDefault;
+  $('zchip').classList.toggle('show', zoomed);
+  $('zval').textContent = S.zoom + '%';
+  $('zchip').title = T('zoomResetTip', { p: S.zoom, d: S.zoomDefault });
 
   renderUpdate();
   renderList();
@@ -43,6 +47,7 @@ function renderUpdate() {
   $('upbar').style.width = Math.round((u.progress || 0) * 100) + '%';
 }
 $('upbtn').onclick = () => api.send('update-install');
+$('zchip').onclick = (e) => { e.preventDefault(); e.stopPropagation(); api.send('zoom-reset'); };
 
 function favHtml(t) {
   return t.loading ? '<div class="spin"></div>'

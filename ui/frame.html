@@ -48,6 +48,17 @@
   #dlcount { min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; display: none; place-items: center;
     background: var(--c); color: #0b0c10; font: 700 10px/1 var(--mono); }
   #dl.has #dlcount { display: grid; }
+  /* dymek zoomu (jak w Zenie) */
+  #zoompill { position: fixed; top: 6px; height: 28px; display: flex; align-items: center; gap: 2px; padding: 0 4px 0 12px; border-radius: 9px;
+    background: #2a2d35f2; border: 1px solid #3a3f4b; box-shadow: 0 6px 18px #0008; color: var(--text); font: 600 12.5px/1 var(--sans);
+    opacity: 0; transform: translateY(-6px); transition: opacity .15s, transform .15s; pointer-events: none; z-index: 6; }
+  #zoompill.show { opacity: 1; transform: none; pointer-events: auto; }
+  #zoompill span { margin-right: 6px; }
+  #zoompill button { width: 24px; height: 22px; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--dim); cursor: pointer; }
+  #zoompill button:hover { background: #ffffff14; color: var(--text); }
+  #zoompill .ico { width: 13px; height: 13px; }
+  #fsbtn { display: none; }
+  #fsbtn.show { display: flex; color: #fff; border-color: rgba(var(--c-rgb), .6); background: rgba(var(--c-rgb), .18); }
   #endsplit { display: none; }
   #endsplit.show { display: flex; color: var(--text); border-color: rgba(var(--c-rgb), .45); }
 
@@ -74,6 +85,7 @@
     <div id="chip"><i></i><span id="kname"></span></div>
     <span id="sep">/</span>
     <div id="title"></div>
+    <button class="tbtn" id="fsbtn" data-tt="fsBtnTip"><span class="ico" data-i="maximize"></span><span data-t="fsBtn"></span></button>
     <button class="tbtn" id="endsplit"><span class="ico" data-i="columns-2"></span><span data-t="endSplit"></span></button>
     <button class="tbtn" id="clear" data-tt="clearDataTip"><span class="ico" data-i="brush-cleaning"></span><span data-t="clearData"></span></button>
     <button class="tbtn" id="dl" data-tt="downloadsTip"><span class="ico" data-i="download"></span><svg id="dlring" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" stroke="#ffffff22"/><circle id="dlarc" cx="8" cy="8" r="6" stroke="var(--c)" stroke-dasharray="37.7" stroke-dashoffset="37.7" transform="rotate(-90 8 8)" stroke-linecap="round"/></svg><span data-t="downloads"></span><span id="dlcount"></span></button>
@@ -85,6 +97,7 @@
     </div>
   </div>
   <div id="toast"></div>
+  <div id="zoompill"><span id="zoomtxt"></span><button id="zminus"><span class="ico" data-i="minus"></span></button><button id="zplus"><span class="ico" data-i="plus"></span></button></div>
   <script src="icons.js"></script>
   <script src="i18n.js"></script>
   <script src="common.js"></script>

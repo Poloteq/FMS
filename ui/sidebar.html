@@ -25,6 +25,11 @@
   #urlbox.secure .ico { color: var(--dim); }
   #url { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent; color: var(--text); font: 13px var(--sans); }
   #url::placeholder { color: var(--faint); }
+  #zchip { display: none; align-items: center; gap: 4px; height: 22px; padding: 0 7px; border-radius: 6px; border: 0; cursor: pointer;
+    background: rgba(var(--c-rgb), .14); color: var(--c); font: 700 10.5px/1 var(--mono); flex: none; }
+  #zchip.show { display: flex; }
+  #zchip .ico { width: 12px; height: 12px; color: var(--c); }
+  #zchip:hover { background: rgba(var(--c-rgb), .26); }
 
   /* --- lista kont --- */
   .label { padding: 4px 16px 6px; font: 500 10.5px/1 var(--mono); letter-spacing: .16em; color: var(--faint); display: flex; justify-content: space-between; }
@@ -145,7 +150,7 @@
     <button class="iconbtn" id="forward" data-tt="forward"></button>
     <button class="iconbtn" id="reload" data-tt="reload"></button>
   </div>
-  <label id="urlbox"><span class="ico" id="urlico"></span><input id="url" spellcheck="false"></label>
+  <label id="urlbox"><span class="ico" id="urlico"></span><input id="url" spellcheck="false"><button id="zchip"><span class="ico" data-i="zoom-in"></span><span id="zval"></span></button></label>
   <div class="label"><span data-t="accounts"></span><span id="kcount"></span></div>
   <div id="list"></div>
   <div id="update">

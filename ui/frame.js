@@ -27,6 +27,9 @@ api.on('state', (s) => {
   $('wmax').innerHTML = icon(s.maximized ? 'copy' : 'square');
   $('wmax').title = T(s.maximized ? 'restore' : 'maximize');
   $('endsplit').classList.toggle('show', !!s.split);
+  $('fsbtn').classList.toggle('show', !!s.fs && !s.fsScreen);
+  $('zoompill').style.left = Math.round(a.rect.x + a.rect.width / 2 - 70) + 'px';
+  if (pillShown) $('zoomtxt').textContent = T('zoomPill', { p: s.zoom });
 
   // pobrane
   const dl = $('dl');
@@ -37,6 +40,14 @@ api.on('state', (s) => {
   $('dlarc').setAttribute('stroke-dashoffset', String(37.7 * (1 - (s.dl.progress || 0))));
 });
 let tt;
+// dymek zoomu: pokazuje sie przy kazdej zmianie, znika po chwili (dluzej, gdy myszka jest nad nim)
+let pillShown = false, pt;
+const pill = $('zoompill');
+function hidePillLater(ms) { clearTimeout(pt); pt = setTimeout(() => { if (!pill.matches(':hover')) { pill.classList.remove('show'); pillShown = false; } else hidePillLater(800); }, ms); }
+api.on('zoom-pill', (p) => { $('zoomtxt').textContent = T('zoomPill', { p }); pill.classList.add('show'); pillShown = true; hidePillLater(1800); });
+$('zminus').onclick = () => { api.send('zoom-step', -1); hidePillLater(1800); };
+$('zplus').onclick = () => { api.send('zoom-step', 1); hidePillLater(1800); };
+$('fsbtn').onclick = () => api.send('fs-screen');
 api.on('toast', (msg) => {
   const el = $('toast'); el.textContent = msg; el.classList.add('show');
   clearTimeout(tt); tt = setTimeout(() => el.classList.remove('show'), 2600);

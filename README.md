@@ -43,6 +43,7 @@ FMS solves this at the engine level. You create **accounts** in the sidebar, and
 | **Pinned sites** | Pin your go-to sites to an account and open them with one click. |
 | **Account color** | The window frame glow and the badge at the top use the active account's color, so you always know where you are. |
 | **Find in page & downloads** | `Ctrl+F` find bar with match counter. Downloads panel with progress, per-account labels and *Show in folder*. |
+| **Zoom & fullscreen** | Default zoom for every site (70% out of the box), remembered per site, with a zoom indicator. Videos go fullscreen on the whole monitor or inside the page area. |
 | **Tab audio** | See which tab is playing sound and mute it with one click. |
 | **Your search engine** | Pick Brave Search, DuckDuckGo, Google, Startpage or Ecosia on first launch. Change it anytime with the ⚙ icon. |
 | **English & Polish** | Choose the language on first launch or later in settings. |
@@ -70,6 +71,8 @@ To uninstall: *Settings → Apps → FMS*. Account data stays in `%APPDATA%\FMS`
 | Find in page | `Ctrl+F` |
 | Downloads | `Ctrl+J` |
 | Address bar | `Ctrl+L` |
+| Zoom in / out / reset | `Ctrl +` / `Ctrl -` / `Ctrl+0` |
+| Full screen window | `F11` |
 | Reload / without cache | `F5` / `Ctrl+Shift+R` |
 | Developer tools | `F12` |
 | Welcome page and help | `F1` |

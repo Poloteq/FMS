@@ -28,6 +28,10 @@
       // menu karty
       openSplit: 'Otwórz obok (podzielony widok)', pinSite: 'Przypnij stronę w koncie', unpin: 'Odepnij',
       muteTab: 'Wycisz kartę', unmuteTab: 'Włącz dźwięk karty', duplicate: 'Duplikuj kartę',
+      // zoom i pelny ekran
+      zoomPill: 'Zoom: {p}%', zoomDefault: 'Domyślny zoom', zoomResetTip: 'Zoom {p}% · kliknij, aby przywrócić {d}%',
+      fsMode: 'Pełny ekran filmów', fsScreen: 'Cały monitor', fsWindow: 'W obszarze strony', fsBtn: 'Cały ekran',
+      fsBtnTip: 'Film na cały monitor (Esc = wyjście)', winFull: 'Pełny ekran okna',
       // ustawienia
       searchEngine: 'Wyszukiwarka', language: 'Język / Language', help: 'Strona powitalna i pomoc',
       checkUpdates: 'Sprawdź aktualizacje', upToDate: 'Masz najnowszą wersję ({v})',
@@ -98,6 +102,9 @@
       colors: ['Orange', 'Blue', 'Green', 'Purple', 'Yellow', 'Teal', 'Pink', 'Red'],
       openSplit: 'Open side by side (split view)', pinSite: 'Pin site to account', unpin: 'Unpin',
       muteTab: 'Mute tab', unmuteTab: 'Unmute tab', duplicate: 'Duplicate tab',
+      zoomPill: 'Zoom: {p}%', zoomDefault: 'Default zoom', zoomResetTip: 'Zoom {p}% · click to reset to {d}%',
+      fsMode: 'Video fullscreen', fsScreen: 'Whole monitor', fsWindow: 'Inside the page area', fsBtn: 'Full screen',
+      fsBtnTip: 'Video on the whole monitor (Esc = exit)', winFull: 'Full screen window',
       searchEngine: 'Search engine', language: 'Language / Język', help: 'Welcome page and help',
       checkUpdates: 'Check for updates', upToDate: 'You have the latest version ({v})',
       openLinkNewTab: 'Open link in new tab', copyLink: 'Copy link address', openLinkOther: 'Open link in another account',
