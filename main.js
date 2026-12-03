@@ -70,6 +70,8 @@ let zoomMap = {};          // host -> %
 let fsMode = 'screen';     // 'screen' = caly monitor, 'window' = w obszarze strony
 let full = null;           // { k, t, screen, wasFull } - film w pelnym ekranie
 let configPath;
+let quitting = false;      // zamykanie aplikacji: niszczone karty nie sa juz "zamykane" ani zapisywane
+const dead = () => quitting || !win || win.isDestroyed();
 
 const uid = (p) => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const getKonto = (id) => konta.find((k) => k.id === id);
@@ -113,6 +115,7 @@ function configData() {
 let saveTimer;
 function save(now = false) {
   clearTimeout(saveTimer);
+  if (quitting) return;                               // stan zapisany przy zamykaniu jest ostateczny
   const write = () => { try { fs.writeFileSync(configPath, JSON.stringify(configData(), null, 2)); } catch (e) { console.error(e); } };
   if (now) write(); else saveTimer = setTimeout(write, 500);
 }
@@ -180,13 +183,13 @@ function push() {
   if (pushTimer) return;
   pushTimer = setTimeout(() => {
     pushTimer = null;
-    if (!win || win.isDestroyed()) return;
+    if (dead()) return;
     const s = buildState();
     for (const wc of [win.webContents, sidebar && sidebar.webContents]) if (alive(wc)) wc.send('state', s);
   }, 16);
 }
-const toSidebar = (ch, ...a) => { if (sidebar && alive(sidebar.webContents)) sidebar.webContents.send(ch, ...a); };
-const toast = (msg) => { if (win && alive(win.webContents)) win.webContents.send('toast', msg); };
+const toSidebar = (ch, ...a) => { if (!dead() && sidebar && alive(sidebar.webContents)) sidebar.webContents.send(ch, ...a); };
+const toast = (msg) => { if (!dead() && alive(win.webContents)) win.webContents.send('toast', msg); };
 
 function makeView(file, bg = '#00000000') {
   const v = new WebContentsView({ webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true } });
@@ -273,6 +276,7 @@ function destroyView(x) {
 }
 
 function show() {
+  if (dead()) return;
   const vis = new Set(panes().map((p) => p.ref && `${p.ref.k}/${p.ref.t}`));
   for (const k of konta) for (const x of k.tabs) if (x.view) x.view.setVisible(vis.has(`${k.id}/${x.id}`));
   layout();
@@ -280,7 +284,7 @@ function show() {
 }
 
 function layout() {
-  if (!win) return;
+  if (dead()) return;
   const [W, H] = win.getContentSize();
   sidebar.setBounds({ x: 0, y: 0, width: SB, height: H });
   if (onboarding) onboarding.setBounds({ x: 0, y: TOP, width: W, height: H - TOP });
@@ -306,6 +310,7 @@ function layout() {
 }
 
 function activate(kontoId, tabId) {
+  if (dead()) return;
   const k = getKonto(kontoId);
   if (!k) return;
   const target = tabId && getTab(k, tabId) ? tabId : (getTab(k, k.activeTab) ? k.activeTab : k.tabs[0].id);
@@ -330,6 +335,7 @@ function activate(kontoId, tabId) {
 }
 
 function newTab(kontoId, url = NEWTAB, focus = true) {
+  if (dead()) return null;
   const k = getKonto(kontoId);
   if (!k) return;
   const x = { id: uid('t'), url, title: '' };
@@ -344,12 +350,14 @@ function newTab(kontoId, url = NEWTAB, focus = true) {
 }
 
 function closeTab(kontoId, tabId) {
+  if (dead()) return;
   const k = getKonto(kontoId);
   if (!k) return;
   const i = k.tabs.findIndex((x) => x.id === tabId);
   if (i < 0) return;
   if (split && [split.L, split.R].some((r) => r.k === kontoId && r.t === tabId)) split = null;
   const wasActive = k.activeTab === tabId;
+  k.tabs[i].closing = true;                         // rozszerzenia nie zamkna jej drugi raz
   destroyView(k.tabs[i]);
   k.tabs.splice(i, 1);
   if (!k.tabs.length) k.tabs.push({ id: uid('t'), url: NEWTAB, title: '' });   // konto nigdy nie jest puste
@@ -594,11 +602,15 @@ function extCtx() {
     getConfig: () => extCfg,
     setConfig: (patch) => { extCfg = { ...extCfg, ...patch }; save(); },
     getKontoBySession: (ses) => konta.find((k) => !k.temp && session.fromPartition(partitionOf(k)) === ses),
-    createTab: (k, url, active) => { const x = newTab(k.id, url, active); return x.view.webContents; },
-    findTabByWC: (wc) => { for (const k of konta) for (const x of k.tabs) if (x.view && x.view.webContents === wc) return { k, x }; return null; },
+    createTab: (k, url, active) => { const x = newTab(k.id, url, active); return x && x.view ? x.view.webContents : null; },
+    findTabByWC: (wc) => {
+      if (dead()) return null;                          // przy zamykaniu FMS karty znikaja same - nic nie robimy
+      for (const k of konta) for (const x of k.tabs) if (!x.closing && x.view && x.view.webContents === wc) return { k, x };
+      return null;
+    },
     activate, closeTab,
     confirmInstall,
-    onChange: () => pushExt()
+    onChange: () => { if (!dead()) pushExt(); }
   };
 }
 const extTargetKonto = () => { const k = curKonto(); return k && !k.temp ? k : (konta.find((x) => !x.temp) || k); };
@@ -1073,7 +1085,8 @@ app.whenReady().then(() => {
   if (!engine || !lang) showOnboarding();             // pierwszy start: jezyk + wyszukiwarka
 
   win.on('resize', () => { layout(); push(); });
-  win.on('close', () => save(true));
+  win.on('close', () => { save(true); quitting = true; });   // najpierw zapis, potem blokada zmian
+  app.on('before-quit', () => { if (!quitting) save(true); quitting = true; });
   win.on('maximize', push);
   win.on('unmaximize', push);
 

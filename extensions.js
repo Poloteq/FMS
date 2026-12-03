@@ -94,6 +94,7 @@ module.exports = function createExtensions(ctx) {
       session: ses,
       createTab: async (details) => {
         const wc = ctx.createTab(kontoOf(), details.url || 'fms://nowa', details.active !== false);
+        if (!wc) throw new Error('FMS is closing');
         return [wc, ctx.win()];
       },
       selectTab: (wc) => { const r = ctx.findTabByWC(wc); if (r) ctx.activate(r.k.id, r.x.id); },
