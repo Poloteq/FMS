@@ -48,7 +48,8 @@ FMS solves this at the engine level. You create **accounts** in the sidebar, and
 | **Your search engine** | Pick Brave Search, DuckDuckGo, Google, Startpage or Ecosia on first launch. Change it anytime with the ⚙ icon. |
 | **English & Polish** | Choose the language on first launch or later in settings. |
 | **Automatic updates** | FMS checks GitHub Releases and installs new versions in one click. |
-| **Safe account deletion** | Deleting an account requires retyping a randomly generated code (paste disabled), so nobody wipes an account's logins by accident. |
+| **Safe deletion & clearing** | Deleting an account or clearing its data requires retyping a randomly generated code (paste disabled), so nobody wipes logins by accident. |
+| **Native look everywhere** | Every menu and dialog is drawn by FMS itself, matching the dark UI, instead of the default Windows ones. |
 | **Developer tools** | Clear one account's data in a single click, hard reload without cache, DevTools (F12), *Open link in another account*. |
 | **Full Chromium** | YouTube, streaming, WebGL and WebRTC all work just like in Chrome. |
 
@@ -114,7 +115,8 @@ ui/sidebar.*     sidebar
 ui/frame.*       window frame and top bar
 ui/welcome.html  welcome page (fms://witaj)
 ui/onboarding.*  first launch: language and search engine
-ui/confirm.*     account deletion with a confirmation code
+ui/confirm.*     delete / clear account with a confirmation code
+ui/menu.*        custom menus (account, tab, settings, page)
 ui/findbar.*     find in page
 ui/downloads.*   downloads panel
 ui/i18n.js       English and Polish translations

@@ -8,7 +8,7 @@ let drag = null;         // { type: 'tab'|'konto', k, t }
 $('back').innerHTML = icon('arrow-left');
 $('forward').innerHTML = icon('arrow-right');
 $('settings').innerHTML = icon('settings');
-$('settings').onclick = () => api.send('settings-menu');
+$('settings').onclick = () => { const r = $('settings').getBoundingClientRect(); api.send('settings-menu', { x: r.left, y: r.bottom + 4 }); };
 
 function render() {
   if (!S) return;
@@ -113,7 +113,7 @@ $('list').addEventListener('click', (e) => {
   const head = e.target.closest('.khead');
   if (head) {
     if (e.target.closest('[data-chev]')) api.send('toggle-collapse', head.dataset.k);
-    else if (e.target.closest('[data-more]')) api.send('konto-menu', head.dataset.k);
+    else if (e.target.closest('[data-more]')) { const r = e.target.closest('[data-more]').getBoundingClientRect(); api.send('konto-menu', head.dataset.k, { x: r.left, y: r.bottom + 4 }); }
     else if (!e.target.closest('input')) api.send('activate', head.dataset.k);
   }
 });
@@ -127,12 +127,13 @@ $('list').addEventListener('dblclick', (e) => {
 });
 $('list').addEventListener('contextmenu', (e) => {
   e.preventDefault();
+  const at = { x: e.clientX, y: e.clientY };
   const tab = e.target.closest('.tab');
-  if (tab) { api.send('tab-menu', tab.dataset.k, tab.dataset.t); return; }
+  if (tab) { api.send('tab-menu', tab.dataset.k, tab.dataset.t, at); return; }
   const pin = e.target.closest('.pin');
-  if (pin) { api.send('pin-menu', pin.dataset.k, Number(pin.dataset.pin)); return; }
+  if (pin) { api.send('pin-menu', pin.dataset.k, Number(pin.dataset.pin), at); return; }
   const el = e.target.closest('[data-k]');
-  if (el) api.send('konto-menu', el.dataset.k);
+  if (el) api.send('konto-menu', el.dataset.k, at);
 });
 
 // ---------- przeciaganie kart (w obrebie konta) i kont ----------

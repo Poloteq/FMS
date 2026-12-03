@@ -1,5 +1,5 @@
 // FMS - przegladarka z kontami. Kazde konto = osobne cookies/loginy, w srodku dowolne karty.
-const { app, BrowserWindow, WebContentsView, ipcMain, session, Menu, dialog, clipboard, nativeTheme, shell, net } = require('electron');
+const { app, BrowserWindow, WebContentsView, ipcMain, session, Menu, clipboard, nativeTheme, shell, net, screen, webContents } = require('electron');
 const path = require('path');
 const os = require('os');
 const { spawn } = require('child_process');
@@ -45,8 +45,8 @@ const fromDisp = (u) => (/^fms:\/\/(witaj|welcome|pomoc|help)/i.test(u || '') ? 
 // Bez "Electron" w user-agencie - strony widza zwykle Chrome
 app.userAgentFallback = app.userAgentFallback.replace(/\s?(Electron|FMS|fms)\/\S+/gi, '');
 
-let win, sidebar, onboarding = null, modal = null, findView = null, dlView = null;
-let pendingDelete = null;  // { id, code }
+let win, sidebar, onboarding = null, modal = null, findView = null, dlView = null, menuView = null;
+let pending = null;        // { mode: 'delete'|'clear', id, code } - akcja czekajaca na przepisanie kodu
 let konta = [];            // { id, name, color, collapsed, activeTab, temp, pins: [{url,title,favicon}], tabs: [{ id, url, title, favicon, loading, audible, view }] }
 let activeKonto = null;
 let split = null;          // { L: {k, t}, R: {k, t} } - podzielony widok
@@ -189,7 +189,7 @@ function makeView(file, bg = '#00000000') {
   return v;
 }
 const raise = (v) => { if (v) win.contentView.addChildView(v); };   // dodanie istniejacego widoku = na wierzch
-function raiseOverlays() { raise(sidebar); raise(findView); raise(dlView); raise(onboarding); raise(modal); }
+function raiseOverlays() { raise(sidebar); raise(findView); raise(dlView); raise(onboarding); raise(modal); raise(menuView); }
 
 // ================= karty =================
 function toUrl(text) {
@@ -291,6 +291,7 @@ function layout() {
     const w = Math.min(420, ap.rect.width - 10);
     findView.setBounds({ x: ap.rect.x + ap.rect.width - w - 4, y: ap.rect.y, width: w, height: 72 });
   }
+  if (menuView) menuView.setBounds({ x: 0, y: 0, width: W, height: H });
   if (dlView) dlView.setBounds({ x: W - 440, y: TOP - 14, width: 440, height: Math.min(dlHeight, H - TOP) });
 }
 
@@ -371,45 +372,54 @@ function newKonto(temp = false) {
   if (temp) focusUrl(); else toSidebar('start-rename', k.id);   // tymczasowe: od razu pisz adres
 }
 
-async function clearKonto(id) {
+function clearKonto(id) { openConfirm('clear', id); }
+
+async function doClearKonto(id) {
   const k = getKonto(id);
   if (!k) return;
-  const { response } = await dialog.showMessageBox(win, {
-    type: 'warning', buttons: [t('clearBtn'), t('cancel')], defaultId: 0, cancelId: 1,
-    title: t('clearData'), message: t('clearQ', { name: k.name }), detail: t('clearDetail')
-  });
-  if (response !== 0) return;
   const ses = session.fromPartition(partitionOf(k));
   await ses.clearStorageData(); await ses.clearCache(); await ses.clearAuthCache();
   for (const x of k.tabs) if (x.view) x.view.webContents.reloadIgnoringCache();
   toast(t('cleared', { name: k.name }));
 }
 
-// Usuwanie konta: okno z kodem do przepisania (ui/confirm.html)
+// Usuwanie konta i czyszczenie danych: okno z kodem do przepisania (ui/confirm.html)
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';   // bez mylacych 0/O, 1/I/L
 const makeCode = () => Array.from({ length: 5 }, () => CODE_CHARS[crypto.randomInt(CODE_CHARS.length)]).join('');
 
 function deleteKonto(id) {
   const k = getKonto(id);
-  if (!k || modal) return;
+  if (!k) return;
   if (k.temp) { removeKonto(id, t('tempClosed')); return; }   // tymczasowe: bez kodu
-  pendingDelete = { id, code: makeCode() };
+  openConfirm('delete', id);
+}
+
+function openConfirm(mode, id) {
+  const k = getKonto(id);
+  if (!k || modal) return;
+  pending = { mode, id, code: makeCode() };
   modal = makeView('confirm.html');
   modal.webContents.once('did-finish-load', () => {
     if (!modal) return;
-    modal.webContents.send('confirm-data', { lang: L(), name: k.name, color: k.color, tabs: k.tabs.length, code: pendingDelete.code });
+    modal.webContents.send('confirm-data', { mode, lang: L(), name: k.name, color: k.color, tabs: k.tabs.length, code: pending.code });
     modal.webContents.focus();
   });
   raise(modal);
   layout();
 }
 
+// Zamykanie widoku z opoznieniem - nie niszczymy strony w trakcie obslugi jej wlasnego klikniecia/klawisza
+function disposeView(v) {
+  if (!v) return;
+  try { win.contentView.removeChildView(v); } catch {}
+  setTimeout(() => { try { v.webContents.close(); } catch {} }, 60);
+}
+
 function closeModal() {
   if (!modal) return;
-  win.contentView.removeChildView(modal);
-  modal.webContents.close();
+  disposeView(modal);
   modal = null;
-  pendingDelete = null;
+  pending = null;
   const wc = curWC(); if (wc) wc.focus();
 }
 
@@ -426,34 +436,35 @@ async function removeKonto(id, msg) {
   toast(msg);
 }
 
-function kontoMenu(id) {
+function kontoMenu(id, at) {
   const k = getKonto(id);
   if (!k) return;
   const names = I18N.t(L(), 'colors');
-  Menu.buildFromTemplate([
-    { label: t('newTab'), click: () => newTab(id) },
-    { label: t('rename'), click: () => toSidebar('start-rename', id) },
-    { label: t('color'), submenu: COLORS.map((c, i) => ({
-      label: names[i], type: 'radio', checked: k.color === c, click: () => { k.color = c; push(); save(); } })) },
+  popupMenu([
+    { label: t('newTab'), icon: 'plus', accel: 'Ctrl+T', click: () => newTab(id) },
+    { label: t('rename'), icon: 'pencil', click: () => toSidebar('start-rename', id) },
+    { label: t('color'), icon: 'palette', submenu: COLORS.map((c, i) => ({
+      label: names[i], type: 'radio', color: c, checked: k.color === c, click: () => { k.color = c; push(); save(); } })) },
     { type: 'separator' },
-    { label: t('clearDataMenu'), click: () => clearKonto(id) },
-    k.temp ? { label: t('closeTemp'), click: () => deleteKonto(id) } : { label: t('deleteAccount'), click: () => deleteKonto(id) }
-  ]).popup({ window: win });
+    { label: t('clearDataMenu'), icon: 'brush-cleaning', warn: true, click: () => clearKonto(id) },
+    k.temp ? { label: t('closeTemp'), icon: 'x', danger: true, click: () => deleteKonto(id) }
+      : { label: t('deleteAccount'), icon: 'trash-2', danger: true, click: () => deleteKonto(id) }
+  ], at);
 }
 
-function tabMenu(kontoId, tabId) {
+function tabMenu(kontoId, tabId, at) {
   const k = getKonto(kontoId); const x = getTab(k, tabId);
   if (!x) return;
   const wc = x.view && alive(x.view.webContents) ? x.view.webContents : null;
   const isCur = kontoId === activeKonto && tabId === k.activeTab;
-  Menu.buildFromTemplate([
-    { label: t('openSplit'), enabled: !isCur, click: () => openSplit(kontoId, tabId) },
-    { label: wc && wc.isAudioMuted() ? t('unmuteTab') : t('muteTab'), enabled: !!wc, click: () => toggleMute(kontoId, tabId) },
-    { label: t('pinSite'), enabled: !!x.url && x.url !== NEWTAB && !isWelcome(x.url), click: () => pinSite(k, x) },
-    { label: t('duplicate'), click: () => newTab(kontoId, x.url) },
+  popupMenu([
+    { label: t('openSplit'), icon: 'columns-2', enabled: !isCur, click: () => openSplit(kontoId, tabId) },
+    { label: wc && wc.isAudioMuted() ? t('unmuteTab') : t('muteTab'), icon: wc && wc.isAudioMuted() ? 'volume-2' : 'volume-x', enabled: !!wc, click: () => toggleMute(kontoId, tabId) },
+    { label: t('pinSite'), icon: 'pin', enabled: !!x.url && x.url !== NEWTAB && !isWelcome(x.url), click: () => pinSite(k, x) },
+    { label: t('duplicate'), icon: 'copy', click: () => newTab(kontoId, x.url) },
     { type: 'separator' },
-    { label: t('closeTabM'), click: () => closeTab(kontoId, tabId) }
-  ]).popup({ window: win });
+    { label: t('closeTabM'), icon: 'x', accel: 'Ctrl+W', click: () => closeTab(kontoId, tabId) }
+  ], at);
 }
 
 function toggleMute(kontoId, tabId) {
@@ -479,10 +490,10 @@ function openPin(kontoId, i) {
   if (existing) activate(k.id, existing.id); else newTab(k.id, p.url);
 }
 
-function pinMenu(kontoId, i) {
+function pinMenu(kontoId, i, at) {
   const k = getKonto(kontoId);
   if (!k || !k.pins[i]) return;
-  Menu.buildFromTemplate([{ label: t('unpin'), click: () => { k.pins.splice(i, 1); push(); save(); } }]).popup({ window: win });
+  popupMenu([{ label: t('unpin'), icon: 'pin-off', click: () => { k.pins.splice(i, 1); push(); save(); } }], at);
 }
 
 function moveTab(kontoId, tabId, to) {
@@ -706,26 +717,27 @@ async function installUpdate() {
 }
 
 // ================= ustawienia (ikona obok logo) =================
-function settingsMenu() {
-  Menu.buildFromTemplate([
-    { label: t('searchEngine'), submenu: Object.entries(ENGINES).map(([id, e]) => ({
+function settingsMenu(at) {
+  popupMenu([
+    { label: t('searchEngine'), icon: 'search', submenu: Object.entries(ENGINES).map(([id, e]) => ({
       label: e.name, type: 'radio', checked: engine === id,
       click: () => { setEngine(id); toast(t('engineSet', { name: e.name })); } })) },
-    { label: t('language'), submenu: [
+    { label: t('language'), icon: 'languages', submenu: [
       { label: 'English', type: 'radio', checked: L() === 'en', click: () => setLang('en', true) },
       { label: 'Polski', type: 'radio', checked: L() === 'pl', click: () => setLang('pl', true) }
     ] },
-    { label: t('zoomDefault'), submenu: [50, 60, 67, 70, 75, 80, 90, 100, 110, 125].map((p) => ({
+    { label: t('zoomDefault'), icon: 'zoom-in', submenu: [50, 60, 67, 70, 75, 80, 90, 100, 110, 125].map((p) => ({
       label: p + '%', type: 'radio', checked: zoomDefault === p, click: () => setZoomDefault(p) })) },
-    { label: t('fsMode'), submenu: [
+    { label: t('fsMode'), icon: 'maximize', submenu: [
       { label: t('fsScreen'), type: 'radio', checked: fsMode === 'screen', click: () => { fsMode = 'screen'; save(); } },
       { label: t('fsWindow'), type: 'radio', checked: fsMode === 'window', click: () => { fsMode = 'window'; save(); } }
     ] },
-    { label: t('help'), accelerator: 'F1', click: () => newTab(activeKonto, welcomeUrl()) },
-    { label: t('checkUpdates'), click: () => checkUpdates(true) },
     { type: 'separator' },
-    { label: `FMS ${app.getVersion()}`, enabled: false }
-  ]).popup({ window: win });
+    { label: t('help'), icon: 'circle-help', accel: 'F1', click: () => newTab(activeKonto, welcomeUrl()) },
+    { label: t('checkUpdates'), icon: 'refresh-cw', click: () => checkUpdates(true) },
+    { type: 'separator' },
+    { label: `FMS ${app.getVersion()}`, enabled: false, muted: true }
+  ], at);
 }
 
 function setEngine(id) {
@@ -763,11 +775,7 @@ function finishOnboarding(l, e) {
   if (!ENGINES[e] || !I18N.D[l]) return;
   engine = e;
   setLang(l);
-  if (onboarding) {
-    win.contentView.removeChildView(onboarding);
-    onboarding.webContents.close();
-    onboarding = null;
-  }
+  if (onboarding) { disposeView(onboarding); onboarding = null; }
   save(); push();
   const wc = curWC(); if (wc) wc.focus();
 }
@@ -779,34 +787,83 @@ function goForward(wc) { const h = wc.navigationHistory; h ? h.goForward() : wc.
 function contextMenu(k, x, p) {
   const wc = x.view.webContents;
   const nav = navInfo(wc);
+  const ed = (fn) => () => { wc.focus(); setTimeout(() => fn(wc), 30); };   // polecenia edycji wracaja do strony
   const items = [];
   if (p.linkURL) {
-    items.push({ label: t('openLinkNewTab'), click: () => newTab(k.id, p.linkURL, false) });
-    items.push({ label: t('copyLink'), click: () => clipboard.writeText(p.linkURL) });
+    items.push({ label: t('openLinkNewTab'), icon: 'plus', click: () => newTab(k.id, p.linkURL, false) });
     const others = konta.filter((o) => o.id !== k.id);
-    if (others.length) items.push({ label: t('openLinkOther'), submenu: others.map((o) => ({ label: o.name, click: () => newTab(o.id, p.linkURL) })) });
+    if (others.length) items.push({ label: t('openLinkOther'), icon: 'user-round-plus', submenu: others.map((o) => ({ label: o.name, color: o.color, click: () => newTab(o.id, p.linkURL) })) });
+    items.push({ label: t('copyLink'), icon: 'copy', click: () => clipboard.writeText(p.linkURL) });
     items.push({ type: 'separator' });
   }
   if (p.srcURL && p.mediaType === 'image') items.push(
-    { label: t('saveImage'), click: () => wc.downloadURL(p.srcURL) },
-    { label: t('copyImage'), click: () => clipboard.writeText(p.srcURL) }, { type: 'separator' });
+    { label: t('saveImage'), icon: 'download', click: () => wc.downloadURL(p.srcURL) },
+    { label: t('copyImage'), icon: 'copy', click: () => clipboard.writeText(p.srcURL) }, { type: 'separator' });
   if (p.isEditable) {
-    items.push({ role: 'undo', label: t('undo') }, { role: 'redo', label: t('redo') }, { type: 'separator' },
-      { role: 'cut', label: t('cut') }, { role: 'copy', label: t('copy') }, { role: 'paste', label: t('paste') },
-      { role: 'selectAll', label: t('selectAll') }, { type: 'separator' });
+    items.push({ label: t('undo'), accel: 'Ctrl+Z', enabled: p.editFlags.canUndo, click: ed((w) => w.undo()) },
+      { label: t('redo'), accel: 'Ctrl+Y', enabled: p.editFlags.canRedo, click: ed((w) => w.redo()) }, { type: 'separator' },
+      { label: t('cut'), accel: 'Ctrl+X', enabled: p.editFlags.canCut, click: ed((w) => w.cut()) },
+      { label: t('copy'), accel: 'Ctrl+C', enabled: p.editFlags.canCopy, click: ed((w) => w.copy()) },
+      { label: t('paste'), accel: 'Ctrl+V', enabled: p.editFlags.canPaste, click: ed((w) => w.paste()) },
+      { label: t('selectAll'), accel: 'Ctrl+A', click: ed((w) => w.selectAll()) }, { type: 'separator' });
   } else if (p.selectionText) {
-    items.push({ role: 'copy', label: t('copy') },
-      { label: t('searchSel', { engine: eng().name, q: p.selectionText.slice(0, 25) }), click: () => newTab(k.id, toUrl(p.selectionText)) },
+    items.push({ label: t('copy'), icon: 'copy', accel: 'Ctrl+C', click: () => clipboard.writeText(p.selectionText) },
+      { label: t('searchSel', { engine: eng().name, q: p.selectionText.slice(0, 25) }), icon: 'search', click: () => newTab(k.id, toUrl(p.selectionText)) },
       { type: 'separator' });
   }
   items.push(
-    { label: t('backM'), enabled: nav.canBack, click: () => goBack(wc) },
-    { label: t('forwardM'), enabled: nav.canForward, click: () => goForward(wc) },
-    { label: t('reloadM'), click: () => wc.reload() },
+    { label: t('backM'), icon: 'arrow-left', accel: 'Alt+←', enabled: nav.canBack, click: () => goBack(wc) },
+    { label: t('forwardM'), icon: 'arrow-right', accel: 'Alt+→', enabled: nav.canForward, click: () => goForward(wc) },
+    { label: t('reloadM'), icon: 'rotate-cw', accel: 'F5', click: () => wc.reload() },
     { type: 'separator' },
-    { label: t('inspect'), click: () => wc.inspectElement(p.x, p.y) }
+    { label: t('inspect'), icon: 'code-xml', accel: 'F12', click: () => wc.inspectElement(p.x, p.y) }
   );
-  Menu.buildFromTemplate(items).popup({ window: win });
+  popupMenu(items);
+}
+
+// ================= wlasne menu (zamiast systemowych) - ui/menu.html =================
+const menuActions = new Map();
+let menuSeq = 0, menuReturnFocus = null;
+
+function serializeMenu(items) {
+  return items.filter((i) => i && i.visible !== false).map((i) => {
+    if (i.type === 'separator') return { type: 'separator' };
+    const id = 'm' + (++menuSeq);
+    if (i.click) menuActions.set(id, i.click);
+    return { id, label: i.label, type: i.type || 'normal', checked: !!i.checked, enabled: i.enabled !== false, accel: i.accel || '',
+      icon: i.icon || '', color: i.color || '', danger: !!i.danger, warn: !!i.warn, muted: !!i.muted, submenu: i.submenu ? serializeMenu(i.submenu) : null };
+  });
+}
+
+// at = {x, y} w pikselach okna (z paska bocznego); bez tego - pozycja kursora
+function popupMenu(items, at) {
+  menuActions.clear();
+  const data = serializeMenu(items);
+  const cb = win.getContentBounds(), sp = screen.getCursorScreenPoint();
+  const pos = at && Number.isFinite(at.x) && Number.isFinite(at.y) ? { x: at.x, y: at.y } : { x: sp.x - cb.x, y: sp.y - cb.y };
+  const focused = webContents.getFocusedWebContents();
+  menuReturnFocus = focused && focused !== (menuView && menuView.webContents) ? focused : null;
+  const send = () => {
+    menuView.setVisible(true);
+    raise(menuView);
+    layout();                                         // najpierw rozmiar warstwy, potem tresc menu
+    menuView.webContents.send('menu-data', { lang: L(), x: pos.x, y: pos.y, items: data, accent: (curKonto() || {}).color || '#ff6b2c' });
+    menuView.webContents.focus();
+  };
+  if (!menuView) {
+    menuView = makeView('menu.html');
+    menuView.setVisible(false);
+    raise(menuView);
+    layout();
+    menuView.webContents.once('did-finish-load', send);
+  } else send();
+}
+
+function closeMenu(refocus = true) {
+  if (!menuView || !menuView.getVisible()) return;
+  menuView.setVisible(false);
+  if (refocus && menuReturnFocus && alive(menuReturnFocus)) menuReturnFocus.focus();
+  menuReturnFocus = null;
 }
 
 // ================= skroty klawiszowe =================
@@ -889,6 +946,9 @@ app.whenReady().then(() => {
 
   sidebar = makeView('sidebar.html');        // przezroczysty - poswiata z ramki przechodzi pod paskiem
   raise(sidebar);
+  menuView = makeView('menu.html');           // warstwa na wlasne menu (ukryta do pierwszego uzycia)
+  menuView.setVisible(false);
+  raise(menuView);
   buildMenu();
 
   konta = cfg.konta.map((k) => ({
@@ -909,13 +969,16 @@ app.whenReady().then(() => {
   on('ui-ready', () => { push(); pushDl(); });
   on('onboard-done', finishOnboarding);
   on('settings-menu', settingsMenu);
-  on('confirm-delete', (typed) => {
-    if (!pendingDelete || String(typed || '').toUpperCase() !== pendingDelete.code) return;   // kod sprawdzany tez tutaj
-    const id = pendingDelete.id;
+  on('confirm-ok', (typed) => {
+    if (!pending || String(typed || '').toUpperCase() !== pending.code) return;   // kod sprawdzany tez tutaj
+    const { id, mode } = pending;
     const k = getKonto(id);
     closeModal();
-    removeKonto(id, t('deleted', { name: k ? k.name : '' }));
+    if (mode === 'clear') doClearKonto(id);
+    else removeKonto(id, t('deleted', { name: k ? k.name : '' }));
   });
+  on('menu-pick', (id) => { const fn = menuActions.get(id); closeMenu(); if (fn) setTimeout(fn, 10); });
+  on('menu-close', () => closeMenu());
   on('confirm-cancel', closeModal);
   on('activate', activate);
   on('new-tab', (id) => newTab(id || activeKonto));

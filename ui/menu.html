@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self'">
+<link rel="stylesheet" href="base.css">
+<style>
+  html, body { background: transparent; }
+  body { position: relative; width: 100vw; height: 100vh; }
+  .menu { position: fixed; min-width: 220px; max-width: 340px; padding: 5px; border-radius: 12px;
+    background: #17191f; border: 1px solid #2d323d; box-shadow: 0 12px 32px #000a, 0 0 0 1px #0007, 0 0 40px rgba(var(--c-rgb), .06);
+    animation: pop .12s cubic-bezier(.2, .9, .3, 1.15) both; transform-origin: top left; }
+  @keyframes pop { from { opacity: 0; transform: scale(.97) translateY(-3px); } }
+  .it { position: relative; display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 10px 0 9px; border-radius: 8px;
+    color: var(--text); font-size: 13px; cursor: default; white-space: nowrap; }
+  .it .ic { width: 16px; height: 16px; flex: none; display: grid; place-items: center; color: var(--dim); }
+  .it .ic svg { width: 15px; height: 15px; stroke-width: 1.9; }
+  .it .lb { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .it .ac { margin-left: 18px; font: 500 11px/1 var(--mono); color: var(--faint); }
+  .it .ar { width: 14px; height: 14px; color: var(--faint); }
+  .it .ar svg { width: 14px; height: 14px; }
+  .it .sw { width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 1px #0004; }
+  .it .rd { width: 16px; height: 16px; flex: none; display: grid; place-items: center; color: var(--c); }
+  .it .rd svg { width: 14px; height: 14px; stroke-width: 2.6; }
+  .it.on, .it.open { background: rgba(var(--c-rgb), .14); }
+  .it.on .ic, .it.open .ic { color: var(--text); }
+  .it.dis { color: #4a505c; }
+  .it.dis .ic { color: #3a3f4a; }
+  .it.dis .ac { color: #3a3f4a; }
+  .it.muted { color: var(--faint); font: 500 11px/1 var(--mono); letter-spacing: .06em; height: 26px; }
+  .it.danger, .it.danger .ic { color: #ff5c66; }
+  .it.danger.on { background: rgba(255, 77, 90, .16); }
+  .it.warn .ic { color: #ffad33; }
+  .it.warn.on { background: rgba(255, 173, 51, .14); }
+  .sep { height: 1px; margin: 5px 6px; background: #262a33; }
+</style>
+</head>
+<body>
+  <div id="root"></div>
+  <script src="icons.js"></script>
+  <script src="i18n.js"></script>
+  <script src="common.js"></script>
+  <script src="menu.js"></script>
+</body>
+</html>

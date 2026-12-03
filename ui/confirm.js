@@ -17,7 +17,7 @@ function render() {
 }
 
 function submit() {
-  if (inp.value.toUpperCase() === CODE) api.send('confirm-delete', inp.value);
+  if (inp.value.toUpperCase() === CODE) api.send('confirm-ok', inp.value);
   else { const c = $('card'); c.classList.remove('shake'); void c.offsetWidth; c.classList.add('shake'); }
 }
 
@@ -30,7 +30,16 @@ api.on('confirm-data', (d) => {
   $('av').textContent = (d.name.trim()[0] || '?').toUpperCase();
   $('kname').textContent = d.name;
   $('ktabs').textContent = I18N.tabs(LANG, d.tabs);
-  $('title').textContent = T('cfTitle', { name: d.name });
+  const clear = d.mode === 'clear';
+  document.body.classList.toggle('clear', clear);
+  $('title').textContent = T(clear ? 'cfTitleClear' : 'cfTitle', { name: d.name });
+  $('kicker').textContent = T(clear ? 'cfKickerClear' : 'cfKicker');
+  $('headico').innerHTML = ICONS[clear ? 'brush-cleaning' : 'trash-2'];
+  $('btnico').innerHTML = ICONS[clear ? 'brush-cleaning' : 'trash-2'];
+  $('btntxt').textContent = T(clear ? 'cfClearBtn' : 'cfDelete');
+  $('w1').innerHTML = T(clear ? 'cfC1' : 'cfW1');
+  $('w2').innerHTML = T(clear ? 'cfC2' : 'cfW2');
+  $('w3').innerHTML = T(clear ? 'cfC3' : 'cfW3');
   $('code').innerHTML = [...CODE].map((ch) => `<div>${ch}</div>`).join('');
   inp.focus();
   render();
