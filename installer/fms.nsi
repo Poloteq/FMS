@@ -2,9 +2,10 @@
 Unicode true
 SetCompressor /SOLID lzma
 !include "MUI2.nsh"
+!include "LogicLib.nsh"
 
 !define APP "FMS"
-!define VERSION "1.2.0"
+!define VERSION "1.3.0"
 !define EXE "FMS.exe"
 !define UNKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\pl.czarek.fms"
 
@@ -15,7 +16,7 @@ InstallDirRegKey HKCU "Software\${APP}" "InstallDir"
 RequestExecutionLevel user
 BrandingText "FMS ${VERSION}"
 
-VIProductVersion "1.2.0.0"
+VIProductVersion "1.3.0.0"
 VIAddVersionKey /LANG=1045 "ProductName" "FMS"
 VIAddVersionKey /LANG=1045 "FileDescription" "Instalator FMS"
 VIAddVersionKey /LANG=1045 "CompanyName" "polotek"
@@ -61,6 +62,11 @@ Section "FMS"
   WriteRegStr HKCU "${UNKEY}" "UninstallString" '"$INSTDIR\Odinstaluj FMS.exe"'
   WriteRegDWORD HKCU "${UNKEY}" "NoModify" 1
   WriteRegDWORD HKCU "${UNKEY}" "NoRepair" 1
+
+  ; aktualizacja z poziomu FMS (instalator uruchomiony z /S) - uruchom nowa wersje od razu
+  ${If} ${Silent}
+    Exec '"$INSTDIR\${EXE}"'
+  ${EndIf}
 SectionEnd
 
 Section "Uninstall"

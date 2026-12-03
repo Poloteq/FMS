@@ -3,11 +3,6 @@ let CODE = '';
 const inp = $('inp');
 const boxes = [...document.querySelectorAll('#typed div')];
 
-function plural(n) {
-  if (n === 1) return '1 karta';
-  const d = n % 10, h = n % 100;
-  return n + (d >= 2 && d <= 4 && (h < 12 || h > 14) ? ' karty' : ' kart');
-}
 
 function render() {
   const v = inp.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
@@ -27,14 +22,15 @@ function submit() {
 }
 
 api.on('confirm-data', (d) => {
+  applyI18n(d.lang);
   CODE = d.code;
   const r = rgb(d.color);
   $('who').style.setProperty('--k', d.color);
   $('who').style.setProperty('--k-rgb', r);
   $('av').textContent = (d.name.trim()[0] || '?').toUpperCase();
   $('kname').textContent = d.name;
-  $('ktabs').textContent = plural(d.tabs);
-  $('title').textContent = `Usunąć konto „${d.name}”?`;
+  $('ktabs').textContent = I18N.tabs(LANG, d.tabs);
+  $('title').textContent = T('cfTitle', { name: d.name });
   $('code').innerHTML = [...CODE].map((ch) => `<div>${ch}</div>`).join('');
   inp.focus();
   render();

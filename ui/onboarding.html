@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="pl">
+<html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self'">
-<title>FMS - wybierz wyszukiwarkę</title>
+<title>FMS</title>
 <link rel="stylesheet" href="base.css">
 <style>
   html, body { overflow: auto; }
@@ -19,7 +19,16 @@
   .head img { width: 52px; height: 52px; border-radius: 13px; box-shadow: 0 0 30px rgba(255,107,44,.35); }
   .kicker { font: 500 11px/1 var(--mono); letter-spacing: .22em; color: var(--c); margin-bottom: 8px; }
   h1 { margin: 0; font-size: 30px; letter-spacing: -.02em; }
-  .lead { margin: 14px 0 26px; color: var(--dim); font-size: 14.5px; line-height: 1.6; }
+  .langrow { display: flex; align-items: center; justify-content: space-between; margin: 22px 0 4px; }
+  .langrow span { font: 500 10.5px/1 var(--mono); letter-spacing: .18em; color: var(--faint); text-transform: uppercase; }
+  .seg { display: flex; padding: 3px; border-radius: 11px; background: #0b0c10; box-shadow: inset 0 0 0 1px var(--line); }
+  .seg button { height: 32px; padding: 0 16px; border: 0; border-radius: 8px; background: transparent; color: var(--dim);
+    font: 600 13px var(--sans); cursor: pointer; display: flex; align-items: center; gap: 8px; transition: background .15s, color .15s; }
+  .seg button i { font: 700 10px/1 var(--mono); font-style: normal; letter-spacing: .08em; opacity: .7; }
+  .seg button.on { background: var(--c); color: #0b0c10; box-shadow: 0 0 16px rgba(var(--c-rgb), .4); }
+  .divider { height: 1px; background: var(--line); margin: 20px 0 22px; }
+  h2 { margin: 0; font-size: 22px; letter-spacing: -.01em; }
+  .lead { margin: 10px 0 22px; color: var(--dim); font-size: 14.5px; line-height: 1.6; }
   .list { display: flex; flex-direction: column; gap: 8px; }
   .opt { position: relative; display: flex; align-items: center; gap: 16px; width: 100%; padding: 14px 16px; text-align: left;
     border-radius: 14px; border: 1px solid var(--line); background: #111318d0; cursor: pointer; transition: border-color .15s, background .15s, box-shadow .15s; }
@@ -53,36 +62,42 @@
   <div class="head">
     <img src="../build/icon.png" alt="">
     <div>
-      <div class="kicker">FMS · PIERWSZE URUCHOMIENIE</div>
-      <h1>Wybierz wyszukiwarkę</h1>
+      <div class="kicker" data-t="obKicker"></div>
+      <h1>FMS<span style="color:var(--c)">.</span></h1>
     </div>
   </div>
-  <p class="lead">To, co wpiszesz w pasek adresu, a co nie jest adresem strony, trafi do tej wyszukiwarki. Otworzy się też w każdej nowej karcie.</p>
+  <div class="langrow"><span data-t="obLang"></span>
+    <div class="seg" id="seg"><button data-lang="en"><i>EN</i>English</button><button data-lang="pl"><i>PL</i>Polski</button></div>
+  </div>
+  <div class="divider"></div>
+  <h2 data-t="obTitle"></h2>
+  <p class="lead" data-t="obLead"></p>
 
   <div class="list" id="list">
     <button class="opt" data-id="brave"><div class="tile">B</div><div class="txt">
-      <div class="name">Brave Search <span class="tag">Polecana</span></div>
-      <div class="desc">Własny, niezależny indeks. Bez śledzenia i profilowania.</div></div><div class="radio" data-i="check"></div></button>
+      <div class="name">Brave Search <span class="tag" data-t="eBraveTag"></span></div>
+      <div class="desc" data-t="eBrave"></div></div><div class="radio" data-i="check"></div></button>
     <button class="opt" data-id="duckduckgo"><div class="tile">D</div><div class="txt">
-      <div class="name">DuckDuckGo <span class="tag dim">Prywatna</span></div>
-      <div class="desc">Najbardziej znana prywatna wyszukiwarka. Nie zapisuje historii wyszukiwań.</div></div><div class="radio" data-i="check"></div></button>
+      <div class="name">DuckDuckGo <span class="tag dim" data-t="eDdgTag"></span></div>
+      <div class="desc" data-t="eDdg"></div></div><div class="radio" data-i="check"></div></button>
     <button class="opt" data-id="google"><div class="tile">G</div><div class="txt">
-      <div class="name">Google <span class="tag dim">Klasyczna</span></div>
-      <div class="desc">Najwięcej wyników i najlepsza znajomość lokalnych stron. Personalizuje wyniki na podstawie aktywności.</div></div><div class="radio" data-i="check"></div></button>
+      <div class="name">Google <span class="tag dim" data-t="eGoogleTag"></span></div>
+      <div class="desc" data-t="eGoogle"></div></div><div class="radio" data-i="check"></div></button>
     <button class="opt" data-id="startpage"><div class="tile">S</div><div class="txt">
-      <div class="name">Startpage <span class="tag dim">Anonimowa</span></div>
-      <div class="desc">Wyniki z Google, ale bez śledzenia i bez zapisywania historii.</div></div><div class="radio" data-i="check"></div></button>
+      <div class="name">Startpage <span class="tag dim" data-t="eStartTag"></span></div>
+      <div class="desc" data-t="eStart"></div></div><div class="radio" data-i="check"></div></button>
     <button class="opt" data-id="ecosia"><div class="tile">E</div><div class="txt">
-      <div class="name">Ecosia <span class="tag dim">Eko</span></div>
-      <div class="desc">Zyski z reklam przeznacza na sadzenie drzew.</div></div><div class="radio" data-i="check"></div></button>
+      <div class="name">Ecosia <span class="tag dim" data-t="eEcoTag"></span></div>
+      <div class="desc" data-t="eEco"></div></div><div class="radio" data-i="check"></div></button>
   </div>
 
   <div class="foot">
-    <div class="note">Zmienisz to w każdej chwili pod ikoną ⚙ obok logo FMS.</div>
-    <button id="go" disabled>Zaczynamy <span class="ico" data-i="arrow-right"></span></button>
+    <div class="note" data-t="obNote"></div>
+    <button id="go" disabled><span data-t="obGo"></span> <span class="ico" data-i="arrow-right"></span></button>
   </div>
 </main>
 <script src="icons.js"></script>
+<script src="i18n.js"></script>
 <script src="common.js"></script>
 <script src="onboarding.js"></script>
 </body>

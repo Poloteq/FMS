@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="pl">
+<html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'">
-<title>Witaj w FMS</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; script-src 'self'">
+<title>FMS</title>
 <link rel="stylesheet" href="base.css">
 <style>
   html { color-scheme: dark; }
@@ -42,39 +42,38 @@
   <div class="hero">
     <img src="../build/icon.png" alt="">
     <div>
-      <div class="kicker">FMS · MULTI-ACCOUNT BROWSER</div>
-      <h1>Wiele kont.<br>Jedno okno<span>.</span></h1>
+      <div class="kicker" data-t="wKicker"></div>
+      <h1 data-th="wH1"></h1>
     </div>
   </div>
-  <p class="lead">Każde <b>konto</b> w pasku bocznym działa jak osobna przeglądarka, z własnymi cookies, loginami, localStorage i cache.
-    Możesz być zalogowany na kilka kont w tym samym serwisie jednocześnie, a dane jednego konta nigdy nie trafią do drugiego.</p>
+  <p class="lead" data-th="wLead"></p>
 
   <div class="grid">
-    <div class="card"><div class="n">01 / KONTA</div><h3>Izolowane sesje</h3>
-      <p>Dodaj konto przyciskiem „Nowe konto”. Kolor konta widać na ramce okna, więc zawsze wiesz, gdzie jesteś.</p></div>
-    <div class="card"><div class="n">02 / KARTY</div><h3>Karty w koncie</h3>
-      <p>Karty w jednym koncie dzielą logowanie. Otwieraj i zamykaj je dowolnie, konto zostaje.</p></div>
-    <div class="card"><div class="n">03 / OPCJE</div><h3>Prawy klik na koncie</h3>
-      <p>Zmiana nazwy, koloru, czyszczenie danych albo usunięcie konta. Dwuklik na nazwie też zmienia nazwę.</p></div>
+    <div class="card"><div class="n" data-t="w1n"></div><h3 data-t="w1h"></h3><p data-t="w1p"></p></div>
+    <div class="card"><div class="n" data-t="w2n"></div><h3 data-t="w2h"></h3><p data-t="w2p"></p></div>
+    <div class="card"><div class="n" data-t="w3n"></div><h3 data-t="w3h"></h3><p data-t="w3p"></p></div>
   </div>
 
-  <h2>SKRÓTY</h2>
+  <h2 data-t="wKeys"></h2>
   <div class="keys">
-    <div class="row">Nowa karta <kbd>Ctrl + T</kbd></div>
-    <div class="row">Zamknij kartę <kbd>Ctrl + W</kbd></div>
-    <div class="row">Przełącz konto <kbd>Ctrl + 1…9</kbd></div>
-    <div class="row">Następna karta <kbd>Ctrl + Tab</kbd></div>
-    <div class="row">Pasek adresu <kbd>Ctrl + L</kbd></div>
-    <div class="row">Narzędzia deweloperskie <kbd>F12</kbd></div>
-    <div class="row">Nowe konto <kbd>Ctrl + Shift + N</kbd></div>
-    <div class="row">Ta strona <kbd>F1</kbd></div>
+    <div class="row"><span data-t="kNewTab"></span> <kbd>Ctrl + T</kbd></div>
+    <div class="row"><span data-t="kClose"></span> <kbd>Ctrl + W</kbd></div>
+    <div class="row"><span data-t="kSwitch"></span> <kbd>Ctrl + 1…9</kbd></div>
+    <div class="row"><span data-t="kNext"></span> <kbd>Ctrl + Tab</kbd></div>
+    <div class="row"><span data-t="kFind"></span> <kbd>Ctrl + F</kbd></div>
+    <div class="row"><span data-t="kDl"></span> <kbd>Ctrl + J</kbd></div>
+    <div class="row"><span data-t="kNewAcc"></span> <kbd>Ctrl + Shift + N</kbd></div>
+    <div class="row"><span data-t="kTemp"></span> <kbd>Ctrl + Alt + N</kbd></div>
+    <div class="row"><span data-t="kAddr"></span> <kbd>Ctrl + L</kbd></div>
+    <div class="row"><span data-t="kDev"></span> <kbd>F12</kbd></div>
+    <div class="row"><span data-t="kHelp"></span> <kbd>F1</kbd></div>
   </div>
 
-  <div class="tip"><b>Testujesz stronę?</b> „Wyczyść dane konta” u góry kasuje cookies i cache tylko aktywnego konta.
-    <kbd>Ctrl + Shift + R</kbd> odświeża bez cache, <kbd>F12</kbd> otwiera narzędzia deweloperskie.
-    Prawy klik na linku → „Otwórz link w innym koncie” sprawdza stronę jako ktoś inny.</div>
+  <div class="tip" data-th="wTip"></div>
 
-  <footer>FMS 1.2.0 · zbudowane na Chromium (Electron)</footer>
+  <footer id="foot"></footer>
 </main>
+<script src="i18n.js"></script>
+<script src="welcome.js"></script>
 </body>
 </html>

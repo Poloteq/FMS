@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="pl">
+<html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self'">
-<title>Usuń konto</title>
+<title>FMS</title>
 <link rel="stylesheet" href="base.css">
 <style>
   :root { --red: #ff4d5a; --red-rgb: 255, 77, 90; --ok: #2fd27a; }
@@ -78,8 +78,8 @@
     <div class="head">
       <div class="danger"><span class="ico" data-i="trash-2"></span></div>
       <div>
-        <div class="kicker">USUWANIE KONTA</div>
-        <h1 id="title">Usunąć konto?</h1>
+        <div class="kicker" data-t="cfKicker"></div>
+        <h1 id="title"></h1>
       </div>
     </div>
 
@@ -88,27 +88,28 @@
     <div class="warn">
       <span class="ico" data-i="triangle-alert"></span>
       <ul>
-        <li>Zamkną się <b>wszystkie karty</b> tego konta.</li>
-        <li>Zostaną skasowane <b>cookies, loginy i dane stron</b>.</li>
-        <li><b>Tego nie da się cofnąć.</b></li>
+        <li data-th="cfW1"></li>
+        <li data-th="cfW2"></li>
+        <li data-th="cfW3"></li>
       </ul>
     </div>
 
-    <div class="label"><span>PRZEPISZ KOD, ABY POTWIERDZIĆ</span><em>Esc = anuluj</em></div>
+    <div class="label"><span data-t="cfLabel"></span><em data-t="cfEsc"></em></div>
     <div class="code" id="code"></div>
     <div class="arrow"><span class="ico" data-i="arrow-right"></span></div>
     <div class="typed" id="typed">
       <div></div><div></div><div></div><div></div><div></div>
-      <input id="inp" maxlength="5" autocomplete="off" spellcheck="false" aria-label="Kod potwierdzenia">
+      <input id="inp" maxlength="5" autocomplete="off" spellcheck="false" aria-label="code">
     </div>
 
     <div class="btns">
-      <button id="cancel">Anuluj</button>
-      <button id="del" disabled><span class="ico" data-i="trash-2"></span>Usuń konto</button>
+      <button id="cancel" data-t="cancel"></button>
+      <button id="del" disabled><span class="ico" data-i="trash-2"></span><span data-t="cfDelete"></span></button>
     </div>
-    <div class="hint">Wklejanie jest wyłączone, kod trzeba przepisać.</div>
+    <div class="hint" data-t="cfHint"></div>
   </div>
   <script src="icons.js"></script>
+  <script src="i18n.js"></script>
   <script src="common.js"></script>
   <script src="confirm.js"></script>
 </body>

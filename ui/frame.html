@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pl">
+<html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src * data:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self'">
@@ -34,8 +34,22 @@
 
   /* ramka wokol strony */
   /* poswiata: miekka zewnetrzna + cienka obwodka, ten sam promien co strona */
-  #ring { position: fixed; border-radius: 10px; pointer-events: none; background: var(--bg);
-    box-shadow: 0 0 0 1px rgba(var(--c-rgb), .5), 0 0 18px 1px rgba(var(--c-rgb), .28), 0 0 60px 6px rgba(var(--c-rgb), .12); }
+  .ring { position: fixed; border-radius: 10px; pointer-events: none; background: var(--bg); transition: opacity .2s;
+    box-shadow: 0 0 0 1px rgba(var(--r-rgb), .5), 0 0 18px 1px rgba(var(--r-rgb), .28), 0 0 60px 6px rgba(var(--r-rgb), .12); }
+  .ring.dim { box-shadow: 0 0 0 1px rgba(var(--r-rgb), .28), 0 0 14px rgba(var(--r-rgb), .1); }
+
+  /* pobrane: przycisk z licznikiem i kolkiem postepu */
+  #dl { position: relative; }
+  #dl.on { color: var(--text); border-color: rgba(var(--c-rgb), .5); background: rgba(var(--c-rgb), .08); }
+  #dlring { width: 16px; height: 16px; display: none; }
+  #dl.busy #dlring { display: block; }
+  #dl.busy .ico { display: none; }
+  #dlring circle { fill: none; stroke-width: 2.4; }
+  #dlcount { min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; display: none; place-items: center;
+    background: var(--c); color: #0b0c10; font: 700 10px/1 var(--mono); }
+  #dl.has #dlcount { display: grid; }
+  #endsplit { display: none; }
+  #endsplit.show { display: flex; color: var(--text); border-color: rgba(var(--c-rgb), .45); }
 
   /* wlasne przyciski okna - przezroczyste, poswiata przechodzi pod nimi */
   #win { display: flex; align-self: stretch; margin-left: 4px; }
@@ -55,21 +69,24 @@
 </head>
 <body>
   <div id="bg"></div><div id="grid"></div>
-  <div id="ring"></div>
+  <div id="rings"></div>
   <div id="top" class="drag">
     <div id="chip"><i></i><span id="kname"></span></div>
     <span id="sep">/</span>
     <div id="title"></div>
-    <button class="tbtn" id="clear" title="Usuwa cookies, loginy i cache TYLKO aktywnego konta"><span class="ico" data-i="brush-cleaning"></span>Wyczyść dane konta</button>
-    <button class="tbtn f12" id="devtools" title="Narzędzia deweloperskie">F12</button>
+    <button class="tbtn" id="endsplit"><span class="ico" data-i="columns-2"></span><span data-t="endSplit"></span></button>
+    <button class="tbtn" id="clear" data-tt="clearDataTip"><span class="ico" data-i="brush-cleaning"></span><span data-t="clearData"></span></button>
+    <button class="tbtn" id="dl" data-tt="downloadsTip"><span class="ico" data-i="download"></span><svg id="dlring" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" stroke="#ffffff22"/><circle id="dlarc" cx="8" cy="8" r="6" stroke="var(--c)" stroke-dasharray="37.7" stroke-dashoffset="37.7" transform="rotate(-90 8 8)" stroke-linecap="round"/></svg><span data-t="downloads"></span><span id="dlcount"></span></button>
+    <button class="tbtn f12" id="devtools" data-tt="devtools">F12</button>
     <div id="win">
-      <button class="wbtn" id="wmin" title="Minimalizuj"><span class="ico" data-i="minus"></span></button>
-      <button class="wbtn max" id="wmax" title="Maksymalizuj"><span class="ico" data-i="square"></span></button>
-      <button class="wbtn close" id="wclose" title="Zamknij"><span class="ico" data-i="x"></span></button>
+      <button class="wbtn" id="wmin" data-tt="minimize"><span class="ico" data-i="minus"></span></button>
+      <button class="wbtn max" id="wmax" data-tt="maximize"><span class="ico" data-i="square"></span></button>
+      <button class="wbtn close" id="wclose" data-tt="close"><span class="ico" data-i="x"></span></button>
     </div>
   </div>
   <div id="toast"></div>
   <script src="icons.js"></script>
+  <script src="i18n.js"></script>
   <script src="common.js"></script>
   <script src="frame.js"></script>
 </body>

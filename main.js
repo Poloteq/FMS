@@ -1,9 +1,12 @@
 // FMS - przegladarka z kontami. Kazde konto = osobne cookies/loginy, w srodku dowolne karty.
-const { app, BrowserWindow, WebContentsView, ipcMain, session, Menu, dialog, clipboard, nativeTheme } = require('electron');
+const { app, BrowserWindow, WebContentsView, ipcMain, session, Menu, dialog, clipboard, nativeTheme, shell, net } = require('electron');
 const path = require('path');
+const os = require('os');
+const { spawn } = require('child_process');
 const { pathToFileURL } = require('url');
 const crypto = require('crypto');
 const fs = require('fs');
+const I18N = require('./ui/i18n.js');
 
 app.setName('FMS');
 nativeTheme.themeSource = 'dark';
@@ -13,47 +16,63 @@ const TOP = 40;      // gorny pasek (tytul + przyciski okna)
 const SB = 272;      // szerokosc paska bocznego
 const GAP = 8;       // odstep wokol strony
 const RADIUS = 10;   // zaokraglenie strony
+const REPO = 'Poloteq/FMS';   // skad brac aktualizacje (GitHub Releases)
 
-// ---- wyszukiwarki (wybierane przy pierwszym uruchomieniu, zmiana: ikona ustawien obok logo) ----
+// ---- wyszukiwarki ----
 const ENGINES = {
-  brave:      { name: 'Brave Search', short: 'Brave', home: 'https://search.brave.com',  search: 'https://search.brave.com/search?q=' },
-  duckduckgo: { name: 'DuckDuckGo', short: 'DuckDuckGo', home: 'https://duckduckgo.com',    search: 'https://duckduckgo.com/?q=' },
-  google:     { name: 'Google', short: 'Google', home: 'https://www.google.com',    search: 'https://www.google.com/search?q=' },
-  startpage:  { name: 'Startpage', short: 'Startpage', home: 'https://www.startpage.com', search: 'https://www.startpage.com/sp/search?query=' },
-  ecosia:     { name: 'Ecosia', short: 'Ecosia', home: 'https://www.ecosia.org',    search: 'https://www.ecosia.org/search?q=' }
+  brave:      { name: 'Brave Search', short: 'Brave',      home: 'https://search.brave.com',  search: 'https://search.brave.com/search?q=' },
+  duckduckgo: { name: 'DuckDuckGo',   short: 'DuckDuckGo', home: 'https://duckduckgo.com',    search: 'https://duckduckgo.com/?q=' },
+  google:     { name: 'Google',       short: 'Google',     home: 'https://www.google.com',    search: 'https://www.google.com/search?q=' },
+  startpage:  { name: 'Startpage',    short: 'Startpage',  home: 'https://www.startpage.com', search: 'https://www.startpage.com/sp/search?query=' },
+  ecosia:     { name: 'Ecosia',       short: 'Ecosia',     home: 'https://www.ecosia.org',    search: 'https://www.ecosia.org/search?q=' }
 };
-let engine = null;                                    // null = jeszcze nie wybrano -> ekran wyboru
+const COLORS = ['#ff6b2c', '#3d8bff', '#2fd27a', '#a46bff', '#ffcc33', '#22d3c5', '#ff4f9a', '#ff4545'];
+
+let engine = null;     // null = jeszcze nie wybrano -> ekran pierwszego uruchomienia
+let lang = null;       // 'pl' | 'en' | null
 const eng = () => ENGINES[engine] || ENGINES.google;
+const L = () => lang || sysLang();
+const sysLang = () => (/^pl/i.test(app.getLocale()) ? 'pl' : 'en');
+const t = (key, vars) => I18N.t(L(), key, vars);
+
 const NEWTAB = 'fms://nowa';                          // "strona glowna wybranej wyszukiwarki"
-const WELCOME = pathToFileURL(path.join(__dirname, 'ui', 'welcome.html')).href;   // strona powitalna
-const disp = (u) => (u === WELCOME ? 'fms://witaj' : u);
-const COLORS = [
-  { name: 'Pomarańczowy', hex: '#ff6b2c' }, { name: 'Niebieski', hex: '#3d8bff' },
-  { name: 'Zielony', hex: '#2fd27a' }, { name: 'Fioletowy', hex: '#a46bff' },
-  { name: 'Żółty', hex: '#ffcc33' }, { name: 'Turkusowy', hex: '#22d3c5' },
-  { name: 'Różowy', hex: '#ff4f9a' }, { name: 'Czerwony', hex: '#ff4545' }
-];
+const WELCOME_BASE = pathToFileURL(path.join(__dirname, 'ui', 'welcome.html')).href;
+const welcomeUrl = () => `${WELCOME_BASE}?lang=${L()}&v=${app.getVersion()}`;
+const isWelcome = (u) => typeof u === 'string' && u.startsWith(WELCOME_BASE);
+const disp = (u) => (isWelcome(u) ? (L() === 'pl' ? 'fms://witaj' : 'fms://welcome') : u);
+const fromDisp = (u) => (/^fms:\/\/(witaj|welcome|pomoc|help)/i.test(u || '') ? welcomeUrl() : u);
 
 // Bez "Electron" w user-agencie - strony widza zwykle Chrome
 app.userAgentFallback = app.userAgentFallback.replace(/\s?(Electron|FMS|fms)\/\S+/gi, '');
 
-let win, sidebar, onboarding = null, modal = null;
-let pendingDelete = null;   // { id, code } - konto czekajace na potwierdzenie kodem
-let konta = [];            // { id, name, color, collapsed, activeTab, tabs: [{ id, url, title, favicon, loading, view }] }
+let win, sidebar, onboarding = null, modal = null, findView = null, dlView = null;
+let pendingDelete = null;  // { id, code }
+let konta = [];            // { id, name, color, collapsed, activeTab, temp, pins: [{url,title,favicon}], tabs: [{ id, url, title, favicon, loading, audible, view }] }
 let activeKonto = null;
+let split = null;          // { L: {k, t}, R: {k, t} } - podzielony widok
+let findOpen = false;
+let dlOpen = false;
+let dlClosedAt = 0;
+let dlHeight = 200;       // wysokosc panelu Pobrane (zglaszana przez sam panel)       // klik w przycisk Pobrane zaraz po zamknieciu panelu nie otwiera go ponownie
+let downloads = [];        // { id, name, path, received, total, state, konto, color }
+const dlItems = new Map(); // id -> DownloadItem
+let update = null;         // { version, url, status, progress }
 let configPath;
 
 const uid = (p) => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const getKonto = (id) => konta.find((k) => k.id === id);
+const getTab = (k, id) => k && k.tabs.find((x) => x.id === id);
 const curKonto = () => getKonto(activeKonto);
-const curTab = () => { const k = curKonto(); return k && k.tabs.find((t) => t.id === k.activeTab); };
-const curWC = () => { const t = curTab(); return t && t.view ? t.view.webContents : null; };
+const curTab = () => { const k = curKonto(); return k && getTab(k, k.activeTab); };
+const curWC = () => { const x = curTab(); return x && x.view ? x.view.webContents : null; };
+const partitionOf = (k) => (k.temp ? 'temp-' + k.id : 'persist:' + k.id);   // tymczasowe = tylko w pamieci
+const alive = (wc) => wc && !wc.isDestroyed();
 
 // ================= zapis / odczyt =================
 function defaultConfig() {
   const list = [1, 2, 3].map((n) => ({
-    id: 'konto' + n, name: 'Konto ' + n, color: COLORS[n - 1].hex, collapsed: false,
-    tabs: [{ id: uid('t'), url: n === 1 ? WELCOME : NEWTAB, title: n === 1 ? 'Witaj w FMS' : 'Nowa karta' }]
+    id: 'konto' + n, name: I18N.t(sysLang(), 'accountN', { n }), color: COLORS[n - 1], collapsed: false, pins: [],
+    tabs: [{ id: uid('t'), url: n === 1 ? 'fms://witaj' : NEWTAB, title: '' }]
   }));
   list.forEach((k) => { k.activeTab = k.tabs[0].id; });
   return { activeKonto: list[0].id, konta: list };
@@ -68,11 +87,13 @@ function loadConfig() {
 }
 
 function configData() {
+  const saved = konta.filter((k) => !k.temp);                      // tymczasowe konta nie sa zapisywane
+  const act = getKonto(activeKonto);
   return {
-    activeKonto, engine,
-    konta: konta.map((k) => ({
-      id: k.id, name: k.name, color: k.color, collapsed: k.collapsed, activeTab: k.activeTab,
-      tabs: k.tabs.map((t) => ({ id: t.id, url: disp(t.url), title: t.title }))
+    activeKonto: act && !act.temp ? activeKonto : (saved[0] && saved[0].id), engine, lang,
+    konta: saved.map((k) => ({
+      id: k.id, name: k.name, color: k.color, collapsed: k.collapsed, activeTab: k.activeTab, pins: k.pins,
+      tabs: k.tabs.map((x) => ({ id: x.id, url: disp(x.url), title: x.title }))
     }))
   };
 }
@@ -86,25 +107,56 @@ function save(now = false) {
 
 // ================= stan dla interfejsu =================
 function navInfo(wc) {
-  if (!wc) return { canBack: false, canForward: false };
+  if (!alive(wc)) return { canBack: false, canForward: false };
   const h = wc.navigationHistory;
   return { canBack: h ? h.canGoBack() : wc.canGoBack(), canForward: h ? h.canGoForward() : wc.canGoForward() };
 }
 
-function pageRect() {
+function pageArea() {
   const [W, H] = win.getContentSize();
   const x = SB + 2;
   return { x, y: TOP, width: Math.max(0, W - x - GAP), height: Math.max(0, H - TOP - GAP) };
 }
 
+// Prostokaty stron: jedna albo dwie (podzielony widok)
+function panes() {
+  const a = pageArea();
+  const cur = curTab();
+  if (!split) return [{ ref: cur && { k: activeKonto, t: cur.id }, rect: a, active: true }];
+  const w = Math.floor((a.width - GAP) / 2);
+  const side = activeSide();
+  return [
+    { ref: split.L, rect: { x: a.x, y: a.y, width: w, height: a.height }, active: side === 'L' },
+    { ref: split.R, rect: { x: a.x + w + GAP, y: a.y, width: a.width - w - GAP, height: a.height }, active: side === 'R' }
+  ];
+}
+
+function activeSide() {
+  if (!split) return null;
+  const k = curKonto();
+  return split.R.k === activeKonto && split.R.t === (k && k.activeTab) ? 'R' : 'L';
+}
+
+function dlSummary() {
+  const act = downloads.filter((d) => d.state === 'progressing');
+  const rec = act.reduce((s, d) => s + d.received, 0), tot = act.reduce((s, d) => s + (d.total || 0), 0);
+  return { count: downloads.length, active: act.length, progress: tot ? rec / tot : 0 };
+}
+
 function buildState() {
-  const t = curTab();
+  const x = curTab();
   return {
-    activeKonto, engine, engineName: eng().short, maximized: win.isMaximized(), radius: RADIUS, colors: COLORS, sb: SB, top: TOP, page: pageRect(),
-    nav: { url: t ? disp(t.url) : '', title: t ? t.title : '', loading: !!(t && t.loading), ...navInfo(curWC()) },
+    lang: L(), activeKonto, engine, engineName: eng().short, maximized: win.isMaximized(), radius: RADIUS, sb: SB, top: TOP,
+    version: app.getVersion(), split: !!split, dl: dlSummary(), dlOpen, update,
+    panes: panes().map((p) => { const k = p.ref && getKonto(p.ref.k); return { rect: p.rect, active: p.active, color: k ? k.color : '#ff6b2c' }; }),
+    nav: { url: x ? disp(x.url) : '', title: x ? x.title : '', loading: !!(x && x.loading), ...navInfo(curWC()) },
     konta: konta.map((k) => ({
-      id: k.id, name: k.name, color: k.color, collapsed: k.collapsed, activeTab: k.activeTab,
-      tabs: k.tabs.map((x) => ({ id: x.id, url: disp(x.url), title: x.title, favicon: x.favicon || '', loading: !!x.loading }))
+      id: k.id, name: k.name, color: k.color, collapsed: k.collapsed, activeTab: k.activeTab, temp: !!k.temp, pins: k.pins,
+      tabs: k.tabs.map((y) => ({
+        id: y.id, url: disp(y.url), title: y.title || (isWelcome(y.url) ? t('welcomeTitle') : ''), favicon: y.favicon || '',
+        loading: !!y.loading, audible: !!y.audible, muted: !!(y.view && alive(y.view.webContents) && y.view.webContents.isAudioMuted()),
+        split: !!(split && [split.L, split.R].some((r) => r.k === k.id && r.t === y.id))
+      }))
     }))
   };
 }
@@ -114,32 +166,49 @@ function push() {
   if (pushTimer) return;
   pushTimer = setTimeout(() => {
     pushTimer = null;
+    if (!win || win.isDestroyed()) return;
     const s = buildState();
-    for (const wc of [win && win.webContents, sidebar && sidebar.webContents]) {
-      if (wc && !wc.isDestroyed()) wc.send('state', s);
-    }
+    for (const wc of [win.webContents, sidebar && sidebar.webContents]) if (alive(wc)) wc.send('state', s);
   }, 16);
 }
-const toSidebar = (ch, ...a) => { if (sidebar && !sidebar.webContents.isDestroyed()) sidebar.webContents.send(ch, ...a); };
+const toSidebar = (ch, ...a) => { if (sidebar && alive(sidebar.webContents)) sidebar.webContents.send(ch, ...a); };
+const toast = (msg) => { if (win && alive(win.webContents)) win.webContents.send('toast', msg); };
+
+function makeView(file, bg = '#00000000') {
+  const v = new WebContentsView({ webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true } });
+  v.setBackgroundColor(bg);
+  v.webContents.loadFile(path.join(__dirname, 'ui', file));
+  return v;
+}
+const raise = (v) => { if (v) win.contentView.addChildView(v); };   // dodanie istniejacego widoku = na wierzch
+function raiseOverlays() { raise(sidebar); raise(findView); raise(dlView); raise(onboarding); raise(modal); }
 
 // ================= karty =================
 function toUrl(text) {
   const s = String(text || '').trim();
   if (!s) return null;
-  if (/^fms:\/\/(witaj|pomoc|welcome)/i.test(s)) return WELCOME;
+  if (/^fms:\/\/(witaj|pomoc|welcome|help)/i.test(s)) return welcomeUrl();
   if (/^(https?|file|about|chrome|view-source):/i.test(s)) return s;
   if (/^(localhost|127\.0\.0\.1|\[::1\]|192\.168\.|10\.)/i.test(s)) return 'http://' + s;
-  if (!/\s/.test(s) && /\.[a-z]{2,}(:\d+)?(\/|$|\?)/i.test(s)) return 'https://' + s;
+  if (!/\s/.test(s) && /\.[a-z]{2,}(:\d+)?(\/|$|\?|#)/i.test(s)) return 'https://' + s;
   return eng().search + encodeURIComponent(s);
 }
 
-function ensureView(k, t) {
-  if (t.view) return t.view;
-  const partition = 'persist:' + k.id;          // <- osobny "pojemnik" na cookies dla kazdego konta
-  t.view = new WebContentsView({ webPreferences: { partition, contextIsolation: true, sandbox: true } });
-  if (typeof t.view.setBorderRadius === 'function') t.view.setBorderRadius(RADIUS);
-  t.view.setBackgroundColor('#ffffff');
-  const wc = t.view.webContents;
+const hookedSessions = new Set();
+function hookSession(ses) {
+  if (hookedSessions.has(ses)) return;
+  hookedSessions.add(ses);
+  ses.on('will-download', onDownload);
+}
+
+function ensureView(k, x) {
+  if (x.view) return x.view;
+  const partition = partitionOf(k);
+  x.view = new WebContentsView({ webPreferences: { partition, contextIsolation: true, sandbox: true } });
+  if (typeof x.view.setBorderRadius === 'function') x.view.setBorderRadius(RADIUS);
+  x.view.setBackgroundColor('#ffffff');
+  const wc = x.view.webContents;
+  hookSession(wc.session);
 
   wc.setWindowOpenHandler(({ url, disposition }) => {
     if (disposition === 'new-window') {        // prawdziwe okienko (np. logowanie) - te same cookies
@@ -151,114 +220,152 @@ function ensureView(k, t) {
     return { action: 'deny' };
   });
 
-  const onNav = () => { t.url = wc.getURL(); push(); save(); };
+  const onNav = () => { x.url = wc.getURL(); push(); save(); };
   wc.on('did-navigate', onNav);
   wc.on('did-navigate-in-page', onNav);
-  wc.on('page-title-updated', (_e, title) => { t.title = title; push(); save(); });
-  wc.on('page-favicon-updated', (_e, icons) => { t.favicon = icons[0] || ''; push(); });
-  wc.on('did-start-loading', () => { t.loading = true; push(); });
+  wc.on('page-title-updated', (_e, title) => { x.title = title; push(); save(); });
+  wc.on('page-favicon-updated', (_e, icons) => { x.favicon = icons[0] || ''; push(); });
+  wc.on('did-start-loading', () => { x.loading = true; push(); });
   wc.on('did-stop-loading', () => {
-    t.loading = false; push();
-    wc.session.cookies.flushStore().catch(() => {});    // zapisz cookies na dysk od razu
+    x.loading = false; push();
+    if (!k.temp) wc.session.cookies.flushStore().catch(() => {});   // zapisz cookies na dysk od razu
   });
-  wc.on('did-fail-load', (_e, code, desc, _url, isMain) => { if (isMain && code !== -3) { t.title = 'Błąd: ' + desc; push(); } });
-  wc.on('context-menu', (_e, p) => contextMenu(k, t, p));
+  wc.on('did-fail-load', (_e, code, desc, _url, isMain) => { if (isMain && code !== -3) { x.title = t('error', { e: desc }); push(); } });
+  wc.on('audio-state-changed', (e) => { x.audible = !!(e && e.audible); push(); });
+  wc.on('context-menu', (_e, p) => contextMenu(k, x, p));
+  wc.on('focus', () => {                        // klik w druga polowe podzielonego widoku = ta karta aktywna
+    if (split && !(activeKonto === k.id && k.activeTab === x.id) && [split.L, split.R].some((r) => r.k === k.id && r.t === x.id)) activate(k.id, x.id);
+  });
+  wc.on('found-in-page', (_e, r) => { if (findView && alive(findView.webContents)) findView.webContents.send('find-result', { active: r.activeMatchOrdinal, total: r.matches }); });
 
-  win.contentView.addChildView(t.view);
-  t.view.setVisible(false);
-  wc.loadURL(t.url === NEWTAB || !t.url ? eng().home : t.url);
-  return t.view;
+  win.contentView.addChildView(x.view);
+  x.view.setVisible(false);
+  raiseOverlays();
+  wc.loadURL(x.url === NEWTAB || !x.url ? eng().home : x.url);
+  return x.view;
 }
 
-function destroyView(t) {
-  if (!t.view) return;
-  try { win.contentView.removeChildView(t.view); } catch {}
-  try { t.view.webContents.close(); } catch {}
-  t.view = null;
+function destroyView(x) {
+  if (!x.view) return;
+  try { win.contentView.removeChildView(x.view); } catch {}
+  try { x.view.webContents.close(); } catch {}
+  x.view = null;
 }
 
 function show() {
-  const cur = curTab();
-  for (const k of konta) for (const t of k.tabs) if (t.view) t.view.setVisible(t === cur);
+  const vis = new Set(panes().map((p) => p.ref && `${p.ref.k}/${p.ref.t}`));
+  for (const k of konta) for (const x of k.tabs) if (x.view) x.view.setVisible(vis.has(`${k.id}/${x.id}`));
   layout();
   push();
 }
 
 function layout() {
   if (!win) return;
-  const [, H] = win.getContentSize();
+  const [W, H] = win.getContentSize();
   sidebar.setBounds({ x: 0, y: 0, width: SB, height: H });
-  if (onboarding) { const [W] = win.getContentSize(); onboarding.setBounds({ x: 0, y: TOP, width: W, height: H - TOP }); }
-  if (modal) { const [W] = win.getContentSize(); modal.setBounds({ x: 0, y: 0, width: W, height: H }); }
-  const t = curTab();
-  if (t && t.view) t.view.setBounds(pageRect());
+  if (onboarding) onboarding.setBounds({ x: 0, y: TOP, width: W, height: H - TOP });
+  if (modal) modal.setBounds({ x: 0, y: 0, width: W, height: H });
+  const ps = panes();
+  for (const p of ps) {
+    const k = p.ref && getKonto(p.ref.k); const x = k && getTab(k, p.ref.t);
+    if (x && x.view) x.view.setBounds(p.rect);
+  }
+  const ap = ps.find((p) => p.active) || ps[0];
+  if (findView) {
+    const w = Math.min(420, ap.rect.width - 10);
+    findView.setBounds({ x: ap.rect.x + ap.rect.width - w - 4, y: ap.rect.y, width: w, height: 72 });
+  }
+  if (dlView) dlView.setBounds({ x: W - 440, y: TOP - 14, width: 440, height: Math.min(dlHeight, H - TOP) });
 }
 
 function activate(kontoId, tabId) {
   const k = getKonto(kontoId);
   if (!k) return;
-  if (tabId && k.tabs.some((t) => t.id === tabId)) k.activeTab = tabId;
-  if (!k.tabs.some((t) => t.id === k.activeTab)) k.activeTab = k.tabs[0].id;
+  const target = tabId && getTab(k, tabId) ? tabId : (getTab(k, k.activeTab) ? k.activeTab : k.tabs[0].id);
+  if (split) {                                          // podzielony widok: podmien aktywna polowe
+    const side = activeSide();
+    const other = side === 'L' ? 'R' : 'L';
+    const inOther = split[other].k === k.id && split[other].t === target;
+    if (!inOther) split[side] = { k: k.id, t: target };
+  }
+  k.activeTab = target;
   activeKonto = k.id;
-  const t = curTab();
-  ensureView(k, t);
+  if (split && split.L.k === split.R.k && split.L.t === split.R.t) split = null;
+  if (findOpen) closeFind();
+  for (const p of panes()) { const kk = getKonto(p.ref.k); const xx = kk && getTab(kk, p.ref.t); if (xx) ensureView(kk, xx); }
+  const x = curTab();
+  ensureView(k, x);
   show();
-  t.view.webContents.focus();
+  x.view.webContents.focus();
   save();
 }
 
 function newTab(kontoId, url = NEWTAB, focus = true) {
   const k = getKonto(kontoId);
   if (!k) return;
-  const t = { id: uid('t'), url, title: 'Nowa karta' };
-  const i = k.tabs.findIndex((x) => x.id === k.activeTab);
-  k.tabs.splice(i + 1, 0, t);
+  const x = { id: uid('t'), url, title: '' };
+  const i = k.tabs.findIndex((y) => y.id === k.activeTab);
+  k.tabs.splice(i + 1, 0, x);
   k.collapsed = false;
   if (focus) {
-    activate(k.id, t.id);
+    activate(k.id, x.id);
     if (url === NEWTAB) focusUrl();
-  } else { ensureView(k, t); push(); save(); }
+  } else { ensureView(k, x); push(); save(); }
 }
 
 function closeTab(kontoId, tabId) {
   const k = getKonto(kontoId);
   if (!k) return;
-  const i = k.tabs.findIndex((t) => t.id === tabId);
+  const i = k.tabs.findIndex((x) => x.id === tabId);
   if (i < 0) return;
+  if (split && [split.L, split.R].some((r) => r.k === kontoId && r.t === tabId)) split = null;
   const wasActive = k.activeTab === tabId;
   destroyView(k.tabs[i]);
   k.tabs.splice(i, 1);
-  if (!k.tabs.length) k.tabs.push({ id: uid('t'), url: NEWTAB, title: 'Nowa karta' });   // konto nigdy nie jest puste
+  if (!k.tabs.length) k.tabs.push({ id: uid('t'), url: NEWTAB, title: '' });   // konto nigdy nie jest puste
   if (wasActive) k.activeTab = k.tabs[Math.min(i, k.tabs.length - 1)].id;
-  if (k.id === activeKonto) activate(k.id); else { push(); save(); }
+  if (k.id === activeKonto) activate(k.id); else { show(); save(); }
 }
 
+function openSplit(kontoId, tabId) {
+  const cur = curTab();
+  if (!cur || (kontoId === activeKonto && tabId === cur.id)) return;
+  const k = getKonto(kontoId); const x = getTab(k, tabId);
+  if (!x) return;
+  split = { L: { k: activeKonto, t: cur.id }, R: { k: kontoId, t: tabId } };
+  ensureView(k, x);
+  activate(kontoId, tabId);
+}
+
+function endSplit() { split = null; show(); const wc = curWC(); if (wc) wc.focus(); }
+
 // ================= konta =================
-function newKonto() {
-  let n = konta.length + 1;
-  while (konta.some((k) => k.name === 'Konto ' + n)) n++;
+function newKonto(temp = false) {
+  let n = 1;
+  const base = temp ? t('tempAcc') : null;
+  const nameOf = (i) => (temp ? `${base} ${i}` : t('accountN', { n: i }));
+  while (konta.some((k) => k.name === nameOf(n))) n++;
   const used = new Set(konta.map((k) => k.color));
-  const color = (COLORS.find((c) => !used.has(c.hex)) || COLORS[konta.length % COLORS.length]).hex;
-  const t = { id: uid('t'), url: NEWTAB, title: 'Nowa karta' };
-  const k = { id: uid('k'), name: 'Konto ' + n, color, collapsed: false, tabs: [t], activeTab: t.id };
+  const color = COLORS.find((c) => !used.has(c)) || COLORS[konta.length % COLORS.length];
+  const x = { id: uid('t'), url: NEWTAB, title: '' };
+  const k = { id: uid(temp ? 'tmp' : 'k'), name: nameOf(n), color, collapsed: false, temp, pins: [], tabs: [x], activeTab: x.id };
   konta.push(k);
   activate(k.id);
-  toSidebar('start-rename', k.id);
+  if (temp) focusUrl(); else toSidebar('start-rename', k.id);   // tymczasowe: od razu pisz adres
 }
 
 async function clearKonto(id) {
   const k = getKonto(id);
   if (!k) return;
   const { response } = await dialog.showMessageBox(win, {
-    type: 'warning', buttons: ['Wyczyść', 'Anuluj'], defaultId: 0, cancelId: 1,
-    title: 'Wyczyść dane konta', message: `Wyczyścić cookies, loginy i cache konta "${k.name}"?`,
-    detail: 'Zostaniesz wylogowany ze wszystkich stron w tym koncie. Inne konta nie zostaną ruszone.'
+    type: 'warning', buttons: [t('clearBtn'), t('cancel')], defaultId: 0, cancelId: 1,
+    title: t('clearData'), message: t('clearQ', { name: k.name }), detail: t('clearDetail')
   });
   if (response !== 0) return;
-  const ses = session.fromPartition('persist:' + k.id);
+  const ses = session.fromPartition(partitionOf(k));
   await ses.clearStorageData(); await ses.clearCache(); await ses.clearAuthCache();
-  for (const t of k.tabs) if (t.view) t.view.webContents.reloadIgnoringCache();
-  win.webContents.send('toast', `Wyczyszczono dane: ${k.name}`);
+  for (const x of k.tabs) if (x.view) x.view.webContents.reloadIgnoringCache();
+  toast(t('cleared', { name: k.name }));
 }
 
 // Usuwanie konta: okno z kodem do przepisania (ui/confirm.html)
@@ -268,16 +375,15 @@ const makeCode = () => Array.from({ length: 5 }, () => CODE_CHARS[crypto.randomI
 function deleteKonto(id) {
   const k = getKonto(id);
   if (!k || modal) return;
+  if (k.temp) { removeKonto(id, t('tempClosed')); return; }   // tymczasowe: bez kodu
   pendingDelete = { id, code: makeCode() };
-  modal = new WebContentsView({ webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true } });
-  modal.setBackgroundColor('#00000000');
-  modal.webContents.loadFile(path.join(__dirname, 'ui', 'confirm.html'));
+  modal = makeView('confirm.html');
   modal.webContents.once('did-finish-load', () => {
     if (!modal) return;
-    modal.webContents.send('confirm-data', { name: k.name, color: k.color, tabs: k.tabs.length, code: pendingDelete.code });
+    modal.webContents.send('confirm-data', { lang: L(), name: k.name, color: k.color, tabs: k.tabs.length, code: pendingDelete.code });
     modal.webContents.focus();
   });
-  win.contentView.addChildView(modal);                 // nad wszystkim
+  raise(modal);
   layout();
 }
 
@@ -290,39 +396,256 @@ function closeModal() {
   const wc = curWC(); if (wc) wc.focus();
 }
 
-async function reallyDeleteKonto(id) {
+async function removeKonto(id, msg) {
   const k = getKonto(id);
   if (!k) return;
+  if (split && [split.L, split.R].some((r) => r.k === id)) split = null;
   k.tabs.forEach(destroyView);
-  const ses = session.fromPartition('persist:' + k.id);
+  const ses = session.fromPartition(partitionOf(k));
   await ses.clearStorageData().catch(() => {}); await ses.clearCache().catch(() => {});
   konta = konta.filter((x) => x.id !== id);
   if (!konta.length) { newKonto(); return; }
-  if (activeKonto === id) activate(konta[0].id); else { push(); save(); }
-  win.webContents.send('toast', `Usunięto konto: ${k.name}`);
+  if (activeKonto === id) activate(konta[0].id); else { show(); save(); }
+  toast(msg);
 }
 
 function kontoMenu(id) {
   const k = getKonto(id);
   if (!k) return;
+  const names = I18N.t(L(), 'colors');
   Menu.buildFromTemplate([
-    { label: 'Nowa karta', click: () => newTab(id) },
-    { label: 'Zmień nazwę', click: () => toSidebar('start-rename', id) },
-    { label: 'Kolor', submenu: COLORS.map((c) => ({
-      label: c.name, type: 'radio', checked: k.color === c.hex, click: () => { k.color = c.hex; push(); save(); } })) },
+    { label: t('newTab'), click: () => newTab(id) },
+    { label: t('rename'), click: () => toSidebar('start-rename', id) },
+    { label: t('color'), submenu: COLORS.map((c, i) => ({
+      label: names[i], type: 'radio', checked: k.color === c, click: () => { k.color = c; push(); save(); } })) },
     { type: 'separator' },
-    { label: 'Wyczyść dane konta (cookies, loginy)', click: () => clearKonto(id) },
-    { label: 'Usuń konto…', click: () => deleteKonto(id) }
+    { label: t('clearDataMenu'), click: () => clearKonto(id) },
+    k.temp ? { label: t('closeTemp'), click: () => deleteKonto(id) } : { label: t('deleteAccount'), click: () => deleteKonto(id) }
   ]).popup({ window: win });
+}
+
+function tabMenu(kontoId, tabId) {
+  const k = getKonto(kontoId); const x = getTab(k, tabId);
+  if (!x) return;
+  const wc = x.view && alive(x.view.webContents) ? x.view.webContents : null;
+  const isCur = kontoId === activeKonto && tabId === k.activeTab;
+  Menu.buildFromTemplate([
+    { label: t('openSplit'), enabled: !isCur, click: () => openSplit(kontoId, tabId) },
+    { label: wc && wc.isAudioMuted() ? t('unmuteTab') : t('muteTab'), enabled: !!wc, click: () => toggleMute(kontoId, tabId) },
+    { label: t('pinSite'), enabled: !!x.url && x.url !== NEWTAB && !isWelcome(x.url), click: () => pinSite(k, x) },
+    { label: t('duplicate'), click: () => newTab(kontoId, x.url) },
+    { type: 'separator' },
+    { label: t('closeTabM'), click: () => closeTab(kontoId, tabId) }
+  ]).popup({ window: win });
+}
+
+function toggleMute(kontoId, tabId) {
+  const k = getKonto(kontoId); const x = getTab(k, tabId);
+  if (!x || !x.view) return;
+  const wc = x.view.webContents;
+  wc.setAudioMuted(!wc.isAudioMuted());
+  push();
+}
+
+function pinSite(k, x) {
+  if (k.pins.some((p) => p.url === x.url)) return;
+  k.pins.push({ url: x.url, title: x.title || x.url, favicon: x.favicon || '' });
+  push(); save();
+}
+
+function openPin(kontoId, i) {
+  const k = getKonto(kontoId); const p = k && k.pins[i];
+  if (!p) return;
+  let host = '';
+  try { host = new URL(p.url).host; } catch {}
+  const existing = k.tabs.find((x) => { try { return new URL(x.url).host === host; } catch { return false; } });
+  if (existing) activate(k.id, existing.id); else newTab(k.id, p.url);
+}
+
+function pinMenu(kontoId, i) {
+  const k = getKonto(kontoId);
+  if (!k || !k.pins[i]) return;
+  Menu.buildFromTemplate([{ label: t('unpin'), click: () => { k.pins.splice(i, 1); push(); save(); } }]).popup({ window: win });
+}
+
+function moveTab(kontoId, tabId, to) {
+  const k = getKonto(kontoId);
+  const i = k ? k.tabs.findIndex((x) => x.id === tabId) : -1;
+  if (i < 0) return;
+  const [x] = k.tabs.splice(i, 1);
+  k.tabs.splice(Math.max(0, Math.min(to > i ? to - 1 : to, k.tabs.length)), 0, x);
+  push(); save();
+}
+
+function moveKonto(kontoId, to) {
+  const i = konta.findIndex((k) => k.id === kontoId);
+  if (i < 0) return;
+  const [k] = konta.splice(i, 1);
+  konta.splice(Math.max(0, Math.min(to > i ? to - 1 : to, konta.length)), 0, k);
+  push(); save();
+}
+
+// ================= szukanie na stronie (Ctrl+F) =================
+function openFind() {
+  const wc = curWC();
+  if (!wc) return;
+  if (!findView) {
+    findView = makeView('findbar.html');
+    findView.webContents.once('did-finish-load', () => sendFindOpen());
+  } else sendFindOpen();
+  findOpen = true;
+  raise(findView);
+  findView.setVisible(true);
+  layout();
+}
+function sendFindOpen() { if (findView) { findView.webContents.send('find-open', { lang: L() }); findView.webContents.focus(); } }
+function closeFind() {
+  findOpen = false;
+  const stopAll = () => { for (const k of konta) for (const x of k.tabs) if (x.view && alive(x.view.webContents)) x.view.webContents.stopFindInPage('clearSelection'); };
+  stopAll();
+  setTimeout(stopAll, 200);   // spoznione wyniki ostatniego szukania nie podswietla strony ponownie
+  if (findView) findView.setVisible(false);
+  const wc = curWC(); if (wc) wc.focus();
+}
+
+// ================= pobieranie =================
+function uniquePath(dir, name) {
+  const ext = path.extname(name), base = path.basename(name, ext);
+  let p = path.join(dir, name), n = 1;
+  while (fs.existsSync(p)) p = path.join(dir, `${base} (${n++})${ext}`);
+  return p;
+}
+
+function onDownload(_e, item, wc) {
+  const owner = konta.find((k) => k.tabs.some((x) => x.view && x.view.webContents === wc)) || curKonto();
+  const id = uid('d');
+  const file = uniquePath(app.getPath('downloads'), item.getFilename() || 'download');
+  item.setSavePath(file);                               // zapis od razu do Pobranych, bez okienka
+  const d = { id, name: path.basename(file), path: file, received: 0, total: item.getTotalBytes(), state: 'progressing',
+    konto: owner ? owner.name : '', color: owner ? owner.color : '#ff6b2c' };
+  downloads.unshift(d);
+  dlItems.set(id, item);
+  item.on('updated', (_ev, state) => {
+    d.received = item.getReceivedBytes(); d.total = item.getTotalBytes();
+    d.state = state === 'interrupted' ? 'interrupted' : (item.isPaused() ? 'paused' : 'progressing');
+    pushDl();
+  });
+  item.once('done', (_ev, state) => {
+    d.received = item.getReceivedBytes();
+    d.state = state;                                    // completed | cancelled | interrupted
+    dlItems.delete(id);
+    if (state === 'completed') toast(t('dlDone', { name: d.name }));
+    pushDl();
+  });
+  pushDl();   // przycisk Pobrane u gory pokazuje postep; panel otwiera sie dopiero po kliknieciu
+}
+
+let dlTimer;
+function pushDl() {
+  if (dlTimer) return;
+  dlTimer = setTimeout(() => {
+    dlTimer = null;
+    push();
+    if (dlView && alive(dlView.webContents)) dlView.webContents.send('dl-state', { lang: L(), list: downloads });
+  }, 120);
+}
+
+function toggleDownloads(force) {
+  const open = typeof force === 'boolean' ? force : !dlOpen;
+  if (open && !dlView) {
+    dlView = makeView('downloads.html');
+    dlView.webContents.once('did-finish-load', () => { pushDl(); if (dlOpen) dlView.webContents.focus(); });
+  }
+  dlOpen = open;
+  if (dlView) {
+    dlView.setVisible(open);
+    if (open) { raise(dlView); dlView.webContents.focus(); pushDl(); }
+  }
+  layout(); push();
+}
+
+// ================= automatyczne aktualizacje (GitHub Releases) =================
+const newer = (a, b) => {   // czy wersja a > b
+  const pa = String(a).replace(/^v/, '').split('.').map(Number), pb = String(b).replace(/^v/, '').split('.').map(Number);
+  for (let i = 0; i < 3; i++) { if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0); }
+  return false;
+};
+
+// Najnowsze wydanie: najpierw API GitHuba, a gdy nie odpowie - przekierowanie /releases/latest -> /tag/vX.Y.Z
+async function latestRelease() {
+  try {
+    const r = await net.fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'FMS' } });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const rel = await r.json();
+    const asset = (rel.assets || []).find((x) => /\.exe$/i.test(x.name));
+    if (rel.tag_name && asset) return { tag: rel.tag_name, url: asset.browser_download_url, page: rel.html_url };
+  } catch { /* zapasowo nizej */ }
+  const loc = await new Promise((res, rej) => {
+    const req = net.request({ url: `https://github.com/${REPO}/releases/latest`, redirect: 'manual' });
+    req.on('redirect', (_code, _m, url) => { res(url); req.abort(); });
+    req.on('response', () => rej(new Error('no redirect')));
+    req.on('error', rej);
+    req.end();
+  });
+  const m = String(loc).match(/\/tag\/([^/?#]+)/);
+  if (!m) throw new Error('no tag');
+  return { tag: decodeURIComponent(m[1]), url: `https://github.com/${REPO}/releases/download/${m[1]}/FMS-Setup.exe`, page: loc };
+}
+
+async function checkUpdates(manual = false) {
+  try {
+    const rel = await latestRelease();
+    if (newer(rel.tag, app.getVersion())) {
+      if (!update || update.status === 'error') update = { version: rel.tag.replace(/^v/, ''), url: rel.url, page: rel.page, status: 'available', progress: 0 };
+      push();
+    } else if (manual) toast(t('upToDate', { v: app.getVersion() }));
+  } catch (e) {
+    if (manual) toast(t('updateErr'));
+  }
+}
+
+async function installUpdate() {
+  if (!update || update.status === 'downloading' || update.status === 'installing') return;
+  if (process.platform !== 'win32') { newTab(activeKonto, update.page); return; }
+  try {
+    update.status = 'downloading'; update.progress = 0; push();
+    const r = await net.fetch(update.url);
+    if (!r.ok || !r.body) throw new Error('HTTP ' + r.status);
+    const total = Number(r.headers.get('content-length')) || 0;
+    const file = path.join(os.tmpdir(), `FMS-Setup-${update.version}.exe`);
+    const out = fs.createWriteStream(file);
+    const reader = r.body.getReader();
+    let got = 0, last = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      out.write(Buffer.from(value));
+      got += value.length;
+      if (total && Date.now() - last > 150) { update.progress = got / total; last = Date.now(); push(); }
+    }
+    await new Promise((res, rej) => out.end((err) => (err ? rej(err) : res())));
+    update.status = 'installing'; update.progress = 1; push();
+    save(true);
+    // cichy instalator: zamyka FMS, instaluje nowa wersje i sam ja uruchamia
+    spawn(file, ['/S'], { detached: true, stdio: 'ignore' }).unref();
+    setTimeout(() => app.quit(), 700);
+  } catch (e) {
+    update.status = 'error'; push();
+  }
 }
 
 // ================= ustawienia (ikona obok logo) =================
 function settingsMenu() {
   Menu.buildFromTemplate([
-    { label: 'Wyszukiwarka', submenu: Object.entries(ENGINES).map(([id, e]) => ({
+    { label: t('searchEngine'), submenu: Object.entries(ENGINES).map(([id, e]) => ({
       label: e.name, type: 'radio', checked: engine === id,
-      click: () => { setEngine(id); win.webContents.send('toast', `Wyszukiwarka: ${e.name}`); } })) },
-    { label: 'Strona powitalna i pomoc', accelerator: 'F1', click: () => newTab(activeKonto, WELCOME) },
+      click: () => { setEngine(id); toast(t('engineSet', { name: e.name })); } })) },
+    { label: t('language'), submenu: [
+      { label: 'English', type: 'radio', checked: L() === 'en', click: () => setLang('en', true) },
+      { label: 'Polski', type: 'radio', checked: L() === 'pl', click: () => setLang('pl', true) }
+    ] },
+    { label: t('help'), accelerator: 'F1', click: () => newTab(activeKonto, welcomeUrl()) },
+    { label: t('checkUpdates'), click: () => checkUpdates(true) },
     { type: 'separator' },
     { label: `FMS ${app.getVersion()}`, enabled: false }
   ]).popup({ window: win });
@@ -331,54 +654,80 @@ function settingsMenu() {
 function setEngine(id) {
   if (!ENGINES[id]) return;
   engine = id; save(); push();
-  if (onboarding) {                                    // koniec ekranu wyboru -> pokaz przegladarke
-    win.contentView.removeChildView(onboarding);
-    onboarding.webContents.close();
-    onboarding = null;
-    const wc = curWC(); if (wc) wc.focus();
+}
+
+function setLang(l, announce = false) {
+  if (!I18N.D[l]) return;
+  const old = L();
+  lang = l;
+  // domyslne nazwy kont podazaja za jezykiem ("Konto 2" <-> "Account 2")
+  for (const k of konta) {
+    const m = k.name.match(/^(Konto|Account|Tymczasowe|Temporary) (\d+)$/);
+    if (m) k.name = /^(Tymczasowe|Temporary)$/.test(m[1]) ? `${t('tempAcc')} ${m[2]}` : t('accountN', { n: m[2] });
   }
+  if (old !== l) for (const k of konta) for (const x of k.tabs) if (isWelcome(x.url)) { x.url = welcomeUrl(); if (x.view) x.view.webContents.loadURL(x.url); }
+  buildMenu();
+  save(); push();
+  if (announce) toast(t('langSet'));
 }
 
 function showOnboarding() {
-  onboarding = new WebContentsView({ webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true } });
-  onboarding.setBackgroundColor('#0b0c10');
-  onboarding.webContents.loadFile(path.join(__dirname, 'ui', 'onboarding.html'));
-  win.contentView.addChildView(onboarding);            // na samym wierzchu
+  onboarding = makeView('onboarding.html', '#0b0c10');
+  onboarding.webContents.once('did-finish-load', () => {
+    if (!onboarding) return;
+    onboarding.webContents.send('ob-init', { lang: L(), engine });
+    onboarding.webContents.focus();
+  });
+  raise(onboarding);
   layout();
-  onboarding.webContents.once('did-finish-load', () => onboarding && onboarding.webContents.focus());
+}
+
+function finishOnboarding(l, e) {
+  if (!ENGINES[e] || !I18N.D[l]) return;
+  engine = e;
+  setLang(l);
+  if (onboarding) {
+    win.contentView.removeChildView(onboarding);
+    onboarding.webContents.close();
+    onboarding = null;
+  }
+  save(); push();
+  const wc = curWC(); if (wc) wc.focus();
 }
 
 // ================= menu kontekstowe strony =================
 function goBack(wc) { const h = wc.navigationHistory; h ? h.goBack() : wc.goBack(); }
 function goForward(wc) { const h = wc.navigationHistory; h ? h.goForward() : wc.goForward(); }
 
-function contextMenu(k, t, p) {
-  const wc = t.view.webContents;
+function contextMenu(k, x, p) {
+  const wc = x.view.webContents;
   const nav = navInfo(wc);
   const items = [];
   if (p.linkURL) {
-    items.push({ label: 'Otwórz link w nowej karcie', click: () => newTab(k.id, p.linkURL, false) });
-    items.push({ label: 'Kopiuj adres linku', click: () => clipboard.writeText(p.linkURL) });
-    const others = konta.filter((x) => x.id !== k.id);
-    if (others.length) items.push({ label: 'Otwórz link w innym koncie', submenu: others.map((o) => ({ label: o.name, click: () => newTab(o.id, p.linkURL) })) });
+    items.push({ label: t('openLinkNewTab'), click: () => newTab(k.id, p.linkURL, false) });
+    items.push({ label: t('copyLink'), click: () => clipboard.writeText(p.linkURL) });
+    const others = konta.filter((o) => o.id !== k.id);
+    if (others.length) items.push({ label: t('openLinkOther'), submenu: others.map((o) => ({ label: o.name, click: () => newTab(o.id, p.linkURL) })) });
     items.push({ type: 'separator' });
   }
-  if (p.srcURL && p.mediaType === 'image') items.push({ label: 'Kopiuj adres obrazka', click: () => clipboard.writeText(p.srcURL) }, { type: 'separator' });
+  if (p.srcURL && p.mediaType === 'image') items.push(
+    { label: t('saveImage'), click: () => wc.downloadURL(p.srcURL) },
+    { label: t('copyImage'), click: () => clipboard.writeText(p.srcURL) }, { type: 'separator' });
   if (p.isEditable) {
-    items.push({ role: 'undo', label: 'Cofnij' }, { role: 'redo', label: 'Ponów' }, { type: 'separator' },
-      { role: 'cut', label: 'Wytnij' }, { role: 'copy', label: 'Kopiuj' }, { role: 'paste', label: 'Wklej' },
-      { role: 'selectAll', label: 'Zaznacz wszystko' }, { type: 'separator' });
+    items.push({ role: 'undo', label: t('undo') }, { role: 'redo', label: t('redo') }, { type: 'separator' },
+      { role: 'cut', label: t('cut') }, { role: 'copy', label: t('copy') }, { role: 'paste', label: t('paste') },
+      { role: 'selectAll', label: t('selectAll') }, { type: 'separator' });
   } else if (p.selectionText) {
-    items.push({ role: 'copy', label: 'Kopiuj' },
-      { label: `Szukaj (${eng().name}): "${p.selectionText.slice(0, 25)}"`, click: () => newTab(k.id, toUrl(p.selectionText)) },
+    items.push({ role: 'copy', label: t('copy') },
+      { label: t('searchSel', { engine: eng().name, q: p.selectionText.slice(0, 25) }), click: () => newTab(k.id, toUrl(p.selectionText)) },
       { type: 'separator' });
   }
   items.push(
-    { label: 'Wstecz', enabled: nav.canBack, click: () => goBack(wc) },
-    { label: 'Dalej', enabled: nav.canForward, click: () => goForward(wc) },
-    { label: 'Odśwież', click: () => wc.reload() },
+    { label: t('backM'), enabled: nav.canBack, click: () => goBack(wc) },
+    { label: t('forwardM'), enabled: nav.canForward, click: () => goForward(wc) },
+    { label: t('reloadM'), click: () => wc.reload() },
     { type: 'separator' },
-    { label: 'Zbadaj element', click: () => wc.inspectElement(p.x, p.y) }
+    { label: t('inspect'), click: () => wc.inspectElement(p.x, p.y) }
   );
   Menu.buildFromTemplate(items).popup({ window: win });
 }
@@ -388,43 +737,47 @@ function buildMenu() {
   const onWC = (fn) => () => { const wc = curWC(); if (wc) fn(wc); };
   const cycleTab = (dir) => () => {
     const k = curKonto(); if (!k) return;
-    const i = k.tabs.findIndex((t) => t.id === k.activeTab);
+    const i = k.tabs.findIndex((x) => x.id === k.activeTab);
     activate(k.id, k.tabs[(i + dir + k.tabs.length) % k.tabs.length].id);
   };
   const kontoKeys = [];
-  for (let i = 1; i <= 9; i++) kontoKeys.push({ label: 'Konto ' + i, accelerator: 'CmdOrCtrl+' + i, click: () => { if (konta[i - 1]) activate(konta[i - 1].id); } });
+  for (let i = 1; i <= 9; i++) kontoKeys.push({ label: t('accountN', { n: i }), accelerator: 'CmdOrCtrl+' + i, click: () => { if (konta[i - 1]) activate(konta[i - 1].id); } });
   const hidden = (accelerator, click) => ({ label: accelerator, accelerator, click, visible: false });
 
   Menu.setApplicationMenu(Menu.buildFromTemplate([
-    { label: 'Karty', submenu: [
-      { label: 'Nowa karta', accelerator: 'CmdOrCtrl+T', click: () => newTab(activeKonto) },
-      { label: 'Zamknij kartę', accelerator: 'CmdOrCtrl+W', click: () => { const t = curTab(); if (t) closeTab(activeKonto, t.id); } },
-      { label: 'Nowe konto', accelerator: 'CmdOrCtrl+Shift+N', click: newKonto },
-      { label: 'Strona powitalna / pomoc', accelerator: 'F1', click: () => newTab(activeKonto, WELCOME) },
-      { label: 'Następna karta', accelerator: 'Ctrl+Tab', click: cycleTab(1) },
-      { label: 'Poprzednia karta', accelerator: 'Ctrl+Shift+Tab', click: cycleTab(-1) },
+    { label: t('mTabs'), submenu: [
+      { label: t('newTab'), accelerator: 'CmdOrCtrl+T', click: () => newTab(activeKonto) },
+      { label: t('closeTabM'), accelerator: 'CmdOrCtrl+W', click: () => { const x = curTab(); if (x) closeTab(activeKonto, x.id); } },
+      { label: t('newAccount'), accelerator: 'CmdOrCtrl+Shift+N', click: () => newKonto(false) },
+      { label: t('newTemp'), accelerator: 'CmdOrCtrl+Alt+N', click: () => newKonto(true) },
+      { label: t('help'), accelerator: 'F1', click: () => newTab(activeKonto, welcomeUrl()) },
+      { label: t('nextTab'), accelerator: 'Ctrl+Tab', click: cycleTab(1) },
+      { label: t('prevTab'), accelerator: 'Ctrl+Shift+Tab', click: cycleTab(-1) },
+      { label: t('downloadsM'), accelerator: 'CmdOrCtrl+J', click: () => toggleDownloads() },
       { type: 'separator' }, ...kontoKeys
     ] },
-    { label: 'Nawigacja', submenu: [
-      { label: 'Pasek adresu', accelerator: 'CmdOrCtrl+L', click: focusUrl },
-      { label: 'Odśwież', accelerator: 'F5', click: onWC((wc) => wc.reload()) },
+    { label: t('mNav'), submenu: [
+      { label: t('addressBar'), accelerator: 'CmdOrCtrl+L', click: focusUrl },
+      { label: t('find'), accelerator: 'CmdOrCtrl+F', click: openFind },
+      hidden('F3', openFind),
+      { label: t('reloadM'), accelerator: 'F5', click: onWC((wc) => wc.reload()) },
       hidden('CmdOrCtrl+R', onWC((wc) => wc.reload())),
-      { label: 'Odśwież bez cache', accelerator: 'CmdOrCtrl+Shift+R', click: onWC((wc) => wc.reloadIgnoringCache()) },
+      { label: t('reloadNoCache'), accelerator: 'CmdOrCtrl+Shift+R', click: onWC((wc) => wc.reloadIgnoringCache()) },
       hidden('CmdOrCtrl+F5', onWC((wc) => wc.reloadIgnoringCache())),
-      { label: 'Wstecz', accelerator: 'Alt+Left', click: onWC(goBack) },
-      { label: 'Dalej', accelerator: 'Alt+Right', click: onWC(goForward) },
-      { label: 'Narzędzia deweloperskie', accelerator: 'F12', click: onWC((wc) => wc.toggleDevTools()) },
+      { label: t('backM'), accelerator: 'Alt+Left', click: onWC(goBack) },
+      { label: t('forwardM'), accelerator: 'Alt+Right', click: onWC(goForward) },
+      { label: t('devtools'), accelerator: 'F12', click: onWC((wc) => wc.toggleDevTools()) },
       hidden('CmdOrCtrl+Shift+I', onWC((wc) => wc.toggleDevTools())),
       { type: 'separator' },
-      { label: 'Powiększ', accelerator: 'CmdOrCtrl+=', click: onWC((wc) => wc.setZoomLevel(wc.getZoomLevel() + 0.5)) },
+      { label: t('zoomIn'), accelerator: 'CmdOrCtrl+=', click: onWC((wc) => wc.setZoomLevel(wc.getZoomLevel() + 0.5)) },
       hidden('CmdOrCtrl+Plus', onWC((wc) => wc.setZoomLevel(wc.getZoomLevel() + 0.5))),
-      { label: 'Pomniejsz', accelerator: 'CmdOrCtrl+-', click: onWC((wc) => wc.setZoomLevel(wc.getZoomLevel() - 0.5)) },
-      { label: 'Zoom 100%', accelerator: 'CmdOrCtrl+0', click: onWC((wc) => wc.setZoomLevel(0)) }
+      { label: t('zoomOut'), accelerator: 'CmdOrCtrl+-', click: onWC((wc) => wc.setZoomLevel(wc.getZoomLevel() - 0.5)) },
+      { label: t('zoomReset'), accelerator: 'CmdOrCtrl+0', click: onWC((wc) => wc.setZoomLevel(0)) }
     ] },
-    { label: 'Edycja', submenu: [
-      { role: 'undo', label: 'Cofnij' }, { role: 'redo', label: 'Ponów' }, { type: 'separator' },
-      { role: 'cut', label: 'Wytnij' }, { role: 'copy', label: 'Kopiuj' }, { role: 'paste', label: 'Wklej' },
-      { role: 'selectAll', label: 'Zaznacz wszystko' }
+    { label: t('mEdit'), submenu: [
+      { role: 'undo', label: t('undo') }, { role: 'redo', label: t('redo') }, { type: 'separator' },
+      { role: 'cut', label: t('cut') }, { role: 'copy', label: t('copy') }, { role: 'paste', label: t('paste') },
+      { role: 'selectAll', label: t('selectAll') }
     ] }
   ]));
 }
@@ -441,9 +794,10 @@ app.whenReady().then(() => {
   configPath = path.join(app.getPath('userData'), 'fms.json');
   const cfg = loadConfig();
   engine = ENGINES[cfg.engine] ? cfg.engine : null;
+  lang = I18N.D[cfg.lang] ? cfg.lang : null;
 
   win = new BrowserWindow({
-    width: 1400, height: 880, minWidth: 700, minHeight: 450,
+    width: 1400, height: 880, minWidth: 760, minHeight: 480,
     title: 'FMS', backgroundColor: '#0b0c10',
     icon: path.join(__dirname, 'build', 'icon.png'),
     titleBarStyle: 'hidden',          // bez systemowego paska - wlasne przyciski okna w ui/frame.html
@@ -451,19 +805,18 @@ app.whenReady().then(() => {
   });
   win.loadFile(path.join(__dirname, 'ui', 'frame.html'));
 
-  sidebar = new WebContentsView({ webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true } });
-  sidebar.setBackgroundColor('#00000000');   // przezroczysty - poswiata z ramki przechodzi pod paskiem
-  sidebar.webContents.loadFile(path.join(__dirname, 'ui', 'sidebar.html'));
-  win.contentView.addChildView(sidebar);
+  sidebar = makeView('sidebar.html');        // przezroczysty - poswiata z ramki przechodzi pod paskiem
+  raise(sidebar);
   buildMenu();
 
   konta = cfg.konta.map((k) => ({
-    id: k.id, name: k.name, color: k.color, collapsed: !!k.collapsed, activeTab: k.activeTab,
-    tabs: (k.tabs && k.tabs.length ? k.tabs : [{ id: uid('t'), url: NEWTAB, title: 'Nowa karta' }])
-      .map((t) => ({ id: t.id || uid('t'), url: (t.url === 'fms://witaj' ? WELCOME : t.url) || NEWTAB, title: t.title || '', favicon: '', loading: false, view: null }))
+    id: k.id, name: k.name, color: k.color, collapsed: !!k.collapsed, activeTab: k.activeTab, temp: false,
+    pins: Array.isArray(k.pins) ? k.pins : [],
+    tabs: (k.tabs && k.tabs.length ? k.tabs : [{ id: uid('t'), url: NEWTAB, title: '' }])
+      .map((x) => ({ id: x.id || uid('t'), url: fromDisp(x.url) || NEWTAB, title: x.title || '', favicon: '', loading: false, audible: false, view: null }))
   }));
   activate(getKonto(cfg.activeKonto) ? cfg.activeKonto : konta[0].id);
-  if (!engine) showOnboarding();                      // pierwszy start: najpierw wybor wyszukiwarki
+  if (!engine || !lang) showOnboarding();             // pierwszy start: jezyk + wyszukiwarka
 
   win.on('resize', () => { layout(); push(); });
   win.on('close', () => save(true));
@@ -471,29 +824,37 @@ app.whenReady().then(() => {
   win.on('unmaximize', push);
 
   const on = (ch, fn) => ipcMain.on(ch, (_e, ...a) => fn(...a));
-  on('ui-ready', push);
-  on('set-engine', setEngine);
+  on('ui-ready', () => { push(); pushDl(); });
+  on('onboard-done', finishOnboarding);
   on('settings-menu', settingsMenu);
   on('confirm-delete', (typed) => {
     if (!pendingDelete || String(typed || '').toUpperCase() !== pendingDelete.code) return;   // kod sprawdzany tez tutaj
     const id = pendingDelete.id;
+    const k = getKonto(id);
     closeModal();
-    reallyDeleteKonto(id);
+    removeKonto(id, t('deleted', { name: k ? k.name : '' }));
   });
   on('confirm-cancel', closeModal);
   on('activate', activate);
   on('new-tab', (id) => newTab(id || activeKonto));
   on('close-tab', closeTab);
-  on('new-konto', newKonto);
+  on('new-konto', (temp) => newKonto(!!temp));
   on('toggle-collapse', (id) => { const k = getKonto(id); if (k) { k.collapsed = !k.collapsed; push(); save(); } });
   on('konto-menu', kontoMenu);
+  on('tab-menu', tabMenu);
+  on('toggle-mute', toggleMute);
+  on('open-pin', openPin);
+  on('pin-menu', pinMenu);
+  on('move-tab', moveTab);
+  on('move-konto', moveKonto);
+  on('end-split', endSplit);
   on('rename-konto', (id, name) => {
     const k = getKonto(id); const clean = String(name || '').trim().slice(0, 32);
     if (k && clean) { k.name = clean; } push(); save();
   });
   on('navigate', (text) => {
-    const t = curTab(); const url = toUrl(text);
-    if (t && url) { ensureView(curKonto(), t).webContents.loadURL(url); t.view.webContents.focus(); }
+    const x = curTab(); const url = toUrl(text);
+    if (x && url) { ensureView(curKonto(), x).webContents.loadURL(url); x.view.webContents.focus(); }
   });
   on('back', () => { const wc = curWC(); if (wc) goBack(wc); });
   on('forward', () => { const wc = curWC(); if (wc) goForward(wc); });
@@ -501,9 +862,27 @@ app.whenReady().then(() => {
   on('stop', () => { const wc = curWC(); if (wc) wc.stop(); });
   on('clear-data', () => clearKonto(activeKonto));
   on('devtools', () => { const wc = curWC(); if (wc) wc.toggleDevTools(); });
+  on('find', (text, opts) => {
+    const wc = curWC();
+    if (!wc) return;
+    if (!text) { wc.stopFindInPage('clearSelection'); if (findView) findView.webContents.send('find-result', { active: 0, total: 0 }); return; }
+    wc.findInPage(text, { forward: !(opts && opts.back), findNext: !!(opts && opts.next) });
+  });
+  on('find-close', closeFind);
+  on('dl-toggle', () => { if (!dlOpen && Date.now() - dlClosedAt < 300) return; toggleDownloads(); });
+  on('dl-close', () => { if (dlOpen) { dlClosedAt = Date.now(); toggleDownloads(false); } });
+  on('dl-open', (id) => { const d = downloads.find((x) => x.id === id); if (d) shell.openPath(d.path); });
+  on('dl-folder', (id) => { const d = downloads.find((x) => x.id === id); if (d) shell.showItemInFolder(d.path); });
+  on('dl-cancel', (id) => { const it = dlItems.get(id); if (it) it.cancel(); });
+  on('dl-size', (h) => { dlHeight = Math.max(80, Math.min(560, Number(h) || 200)); layout(); });
+  on('dl-clear', () => { downloads = downloads.filter((d) => d.state === 'progressing' || d.state === 'paused'); pushDl(); });
+  on('update-install', installUpdate);
   on('win-min', () => win.minimize());
   on('win-max', () => (win.isMaximized() ? win.unmaximize() : win.maximize()));
   on('win-close', () => win.close());
+
+  setTimeout(() => checkUpdates(false), 6000);           // sprawdz aktualizacje po starcie...
+  setInterval(() => checkUpdates(false), 6 * 3600 * 1000); // ...i co 6 godzin
 });
 
 app.on('window-all-closed', () => app.quit());

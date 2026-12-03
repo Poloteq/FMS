@@ -1,18 +1,40 @@
-// Ramka okna: gorny pasek + poswiata wokol strony
+// Ramka okna: gorny pasek, poswiata wokol stron (1 albo 2 w podzielonym widoku), pobrane, przyciski okna
 let S = null;
 api.on('state', (s) => {
   S = s;
+  if (s.lang !== LANG || !applyI18n.done) { applyI18n(s.lang); applyI18n.done = true; }
   const k = s.konta.find((x) => x.id === s.activeKonto);
   if (k) { setAccent(k.color); $('kname').textContent = k.name; }
-  const p = s.page;
-  Object.assign($('ring').style, { left: p.x + 'px', top: p.y + 'px', width: p.width + 'px', height: p.height + 'px' });
-  $('top').style.left = p.x + 'px';
-  document.documentElement.style.setProperty('--gx', (p.x + p.width / 2) + 'px');
+
+  // poswiaty: po jednej na kazda widoczna strone, w kolorze jej konta
+  const rings = $('rings');
+  while (rings.children.length < s.panes.length) rings.appendChild(document.createElement('div'));
+  while (rings.children.length > s.panes.length) rings.lastChild.remove();
+  s.panes.forEach((p, i) => {
+    const el = rings.children[i];
+    el.className = 'ring' + (s.panes.length > 1 && !p.active ? ' dim' : '');
+    el.style.setProperty('--r-rgb', rgb(p.color));
+    Object.assign(el.style, { left: p.rect.x + 'px', top: p.rect.y + 'px', width: p.rect.width + 'px', height: p.rect.height + 'px' });
+  });
+  const a = s.panes.find((p) => p.active) || s.panes[0];
+  const left = s.panes[0].rect.x;
+  $('top').style.left = left + 'px';
+  document.documentElement.style.setProperty('--gx', (a.rect.x + a.rect.width / 2) + 'px');
+
   const h = host(s.nav.url);
   $('title').innerHTML = `<b>${esc(h)}</b>${s.nav.title && s.nav.title !== h ? ' &nbsp;' + esc(s.nav.title) : ''}`;
   document.title = (s.nav.title || 'FMS') + ' - FMS';
   $('wmax').innerHTML = icon(s.maximized ? 'copy' : 'square');
-  $('wmax').title = s.maximized ? 'Przywróć' : 'Maksymalizuj';
+  $('wmax').title = T(s.maximized ? 'restore' : 'maximize');
+  $('endsplit').classList.toggle('show', !!s.split);
+
+  // pobrane
+  const dl = $('dl');
+  dl.classList.toggle('on', !!s.dlOpen);
+  dl.classList.toggle('busy', s.dl.active > 0);
+  dl.classList.toggle('has', s.dl.active > 0);
+  $('dlcount').textContent = s.dl.active || '';
+  $('dlarc').setAttribute('stroke-dashoffset', String(37.7 * (1 - (s.dl.progress || 0))));
 });
 let tt;
 api.on('toast', (msg) => {
@@ -21,6 +43,8 @@ api.on('toast', (msg) => {
 });
 $('clear').onclick = () => api.send('clear-data');
 $('devtools').onclick = () => api.send('devtools');
+$('dl').onclick = () => api.send('dl-toggle');
+$('endsplit').onclick = () => api.send('end-split');
 $('wmin').onclick = () => api.send('win-min');
 $('wmax').onclick = () => api.send('win-max');
 $('wclose').onclick = () => api.send('win-close');

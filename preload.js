@@ -1,10 +1,11 @@
-// Most miedzy interfejsem (pasek boczny, ramka) a glownym procesem. Tylko wybrane kanaly.
+// Most miedzy interfejsem (pasek boczny, ramka, okienka) a glownym procesem. Tylko wybrane kanaly.
 const { contextBridge, ipcRenderer } = require('electron');
 
-const SEND = ['ui-ready', 'activate', 'new-tab', 'close-tab', 'new-konto', 'toggle-collapse', 'konto-menu',
-  'rename-konto', 'navigate', 'back', 'forward', 'reload', 'stop',
-  'clear-data', 'devtools', 'win-min', 'win-max', 'win-close', 'set-engine', 'settings-menu', 'confirm-delete', 'confirm-cancel'];
-const RECEIVE = ['state', 'focus-url', 'start-rename', 'toast', 'confirm-data'];
+const SEND = ['ui-ready', 'activate', 'new-tab', 'close-tab', 'new-konto', 'toggle-collapse', 'konto-menu', 'tab-menu',
+  'rename-konto', 'navigate', 'back', 'forward', 'reload', 'stop', 'clear-data', 'devtools', 'win-min', 'win-max', 'win-close',
+  'settings-menu', 'confirm-delete', 'confirm-cancel', 'onboard-done', 'find', 'find-close', 'dl-toggle', 'dl-close', 'dl-open',
+  'dl-folder', 'dl-cancel', 'dl-clear', 'dl-size', 'toggle-mute', 'open-pin', 'pin-menu', 'move-tab', 'move-konto', 'end-split', 'update-install'];
+const RECEIVE = ['state', 'focus-url', 'start-rename', 'toast', 'confirm-data', 'ob-init', 'find-open', 'find-result', 'dl-state'];
 
 contextBridge.exposeInMainWorld('api', {
   send: (channel, ...args) => { if (SEND.includes(channel)) ipcRenderer.send(channel, ...args); },

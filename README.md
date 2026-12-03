@@ -37,18 +37,23 @@ FMS solves this at the engine level. You create **accounts** in the sidebar, and
 | | |
 |---|---|
 | **Isolated accounts** | Each account is a separate persistent partition (`persist:<id>`): cookies, localStorage, IndexedDB, cache and service workers. |
-| **Tabs per account** | Any number of tabs per account. Closing the last tab never removes the account or its logins. |
-| **Vertical sidebar** | Accounts collapse like folders, with a tab counter, a color and an options menu on right-click. |
+| **Temporary accounts** | A throwaway account that lives only in memory. Everything in it, logins included, disappears when FMS closes. |
+| **Split view** | Two tabs side by side, even from two different accounts. Right-click a tab → *Open side by side*. |
+| **Tabs per account** | Any number of tabs per account. Drag tabs and accounts to reorder them. |
+| **Pinned sites** | Pin your go-to sites to an account and open them with one click. |
 | **Account color** | The window frame glow and the badge at the top use the active account's color, so you always know where you are. |
-| **Developer tools** | Clear one account's data in a single click, hard reload without cache, DevTools (F12), "Open link in another account". |
-| **Your search engine** | Pick Brave Search, DuckDuckGo, Google, Startpage or Ecosia on first launch. Change it anytime with the ⚙ icon next to the logo. |
+| **Find in page & downloads** | `Ctrl+F` find bar with match counter. Downloads panel with progress, per-account labels and *Show in folder*. |
+| **Tab audio** | See which tab is playing sound and mute it with one click. |
+| **Your search engine** | Pick Brave Search, DuckDuckGo, Google, Startpage or Ecosia on first launch. Change it anytime with the ⚙ icon. |
+| **English & Polish** | Choose the language on first launch or later in settings. |
+| **Automatic updates** | FMS checks GitHub Releases and installs new versions in one click. |
 | **Safe account deletion** | Deleting an account requires retyping a randomly generated code (paste disabled), so nobody wipes an account's logins by accident. |
-| **Persistence** | Accounts, tabs and logins come back after a restart. Cookies are flushed to disk after every page load. |
+| **Developer tools** | Clear one account's data in a single click, hard reload without cache, DevTools (F12), *Open link in another account*. |
 | **Full Chromium** | YouTube, streaming, WebGL and WebRTC all work just like in Chrome. |
 
 ## Installation
 
-1. Download `FMS-Setup.exe` from **[Releases](../../releases/latest)**.
+1. Download `FMS-Setup.exe` from **[Releases](../../releases/latest)**. From version 1.3.0 on, FMS updates itself.
 2. Run the installer. No administrator rights are needed (it installs to `%LOCALAPPDATA%\Programs\FMS`).
 3. Windows SmartScreen may show *"Windows protected your PC"* because the app is not signed with a paid code-signing certificate. Click **More info → Run anyway**.
 
@@ -59,9 +64,11 @@ To uninstall: *Settings → Apps → FMS*. Account data stays in `%APPDATA%\FMS`
 | Action | Shortcut |
 |---|---|
 | New tab / close tab | `Ctrl+T` / `Ctrl+W` |
-| New account | `Ctrl+Shift+N` |
+| New account / temporary account | `Ctrl+Shift+N` / `Ctrl+Alt+N` |
 | Switch account | `Ctrl+1` … `Ctrl+9` |
 | Next / previous tab | `Ctrl+Tab` / `Ctrl+Shift+Tab` |
+| Find in page | `Ctrl+F` |
+| Downloads | `Ctrl+J` |
 | Address bar | `Ctrl+L` |
 | Reload / without cache | `F5` / `Ctrl+Shift+R` |
 | Developer tools | `F12` |
@@ -103,8 +110,11 @@ preload.js       IPC bridge (allow-listed channels)
 ui/sidebar.*     sidebar
 ui/frame.*       window frame and top bar
 ui/welcome.html  welcome page (fms://witaj)
-ui/onboarding.*  first-launch search engine picker
+ui/onboarding.*  first launch: language and search engine
 ui/confirm.*     account deletion with a confirmation code
+ui/findbar.*     find in page
+ui/downloads.*   downloads panel
+ui/i18n.js       English and Polish translations
 build/           app icon
 installer/       NSIS installer script
 ```
@@ -123,7 +133,7 @@ npm run installer    # installer: dist/FMS-Setup.exe (requires NSIS)
 ## Limitations
 
 - Google sign-in is sometimes blocked in Electron-based apps ("This browser or app may not be secure"). Signing in with email and password works normally.
-- Chromium engine updates arrive with new FMS releases, not automatically like in Chrome. FMS is not meant to be your main browser for banking.
+- Chromium engine updates arrive with new FMS releases (installed automatically from v1.3.0), not on Chrome's schedule. FMS is not meant to be your main browser for banking.
 - Windows only for now.
 
 ## License
