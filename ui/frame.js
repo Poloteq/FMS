@@ -11,6 +11,8 @@ api.on('state', (s) => {
   const h = host(s.nav.url);
   $('title').innerHTML = `<b>${esc(h)}</b>${s.nav.title && s.nav.title !== h ? ' &nbsp;' + esc(s.nav.title) : ''}`;
   document.title = (s.nav.title || 'FMS') + ' - FMS';
+  $('wmax').innerHTML = icon(s.maximized ? 'copy' : 'square');
+  $('wmax').title = s.maximized ? 'Przywróć' : 'Maksymalizuj';
 });
 let tt;
 api.on('toast', (msg) => {
@@ -19,4 +21,7 @@ api.on('toast', (msg) => {
 });
 $('clear').onclick = () => api.send('clear-data');
 $('devtools').onclick = () => api.send('devtools');
+$('wmin').onclick = () => api.send('win-min');
+$('wmax').onclick = () => api.send('win-max');
+$('wclose').onclick = () => api.send('win-close');
 api.send('ui-ready');

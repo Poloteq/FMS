@@ -88,7 +88,7 @@ function pageRect() {
 function buildState() {
   const t = curTab();
   return {
-    activeKonto, colors: COLORS, sb: SB, top: TOP, page: pageRect(),
+    activeKonto, maximized: win.isMaximized(), radius: RADIUS, colors: COLORS, sb: SB, top: TOP, page: pageRect(),
     nav: { url: t ? disp(t.url) : '', title: t ? t.title : '', loading: !!(t && t.loading), ...navInfo(curWC()) },
     konta: konta.map((k) => ({
       id: k.id, name: k.name, color: k.color, collapsed: k.collapsed, activeTab: k.activeTab,
@@ -375,14 +375,13 @@ app.whenReady().then(() => {
     width: 1400, height: 880, minWidth: 700, minHeight: 450,
     title: 'FMS', backgroundColor: '#0b0c10',
     icon: path.join(__dirname, 'build', 'icon.png'),
-    titleBarStyle: 'hidden',
-    titleBarOverlay: { color: '#0b0c10', symbolColor: '#9aa0ad', height: TOP },
+    titleBarStyle: 'hidden',          // bez systemowego paska - wlasne przyciski okna w ui/frame.html
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true }
   });
   win.loadFile(path.join(__dirname, 'ui', 'frame.html'));
 
   sidebar = new WebContentsView({ webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true } });
-  sidebar.setBackgroundColor('#0b0c10');
+  sidebar.setBackgroundColor('#00000000');   // przezroczysty - poswiata z ramki przechodzi pod paskiem
   sidebar.webContents.loadFile(path.join(__dirname, 'ui', 'sidebar.html'));
   win.contentView.addChildView(sidebar);
   buildMenu();
@@ -396,6 +395,8 @@ app.whenReady().then(() => {
 
   win.on('resize', () => { layout(); push(); });
   win.on('close', () => save(true));
+  win.on('maximize', push);
+  win.on('unmaximize', push);
 
   const on = (ch, fn) => ipcMain.on(ch, (_e, ...a) => fn(...a));
   on('ui-ready', push);
@@ -419,6 +420,9 @@ app.whenReady().then(() => {
   on('stop', () => { const wc = curWC(); if (wc) wc.stop(); });
   on('clear-data', () => clearKonto(activeKonto));
   on('devtools', () => { const wc = curWC(); if (wc) wc.toggleDevTools(); });
+  on('win-min', () => win.minimize());
+  on('win-max', () => (win.isMaximized() ? win.unmaximize() : win.maximize()));
+  on('win-close', () => win.close());
 });
 
 app.on('window-all-closed', () => app.quit());
