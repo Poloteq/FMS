@@ -124,4 +124,4 @@ npm run installer    # installer: dist/FMS-Setup.exe (requires NSIS)
 
 ## License
 
-[MIT](LICENSE) © 2026 Czarek. Icons: [Lucide](https://lucide.dev) (ISC). Fonts: Inter, JetBrains Mono (OFL).
+[MIT](LICENSE) © 2026 polotek. Icons: [Lucide](https://lucide.dev) (ISC). Fonts: Inter, JetBrains Mono (OFL).

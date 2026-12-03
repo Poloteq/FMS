@@ -4,7 +4,7 @@ SetCompressor /SOLID lzma
 !include "MUI2.nsh"
 
 !define APP "FMS"
-!define VERSION "1.0.1"
+!define VERSION "1.0.2"
 !define EXE "FMS.exe"
 !define UNKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\pl.czarek.fms"
 
@@ -15,12 +15,12 @@ InstallDirRegKey HKCU "Software\${APP}" "InstallDir"
 RequestExecutionLevel user
 BrandingText "FMS ${VERSION}"
 
-VIProductVersion "1.0.1.0"
+VIProductVersion "1.0.2.0"
 VIAddVersionKey /LANG=1045 "ProductName" "FMS"
 VIAddVersionKey /LANG=1045 "FileDescription" "Instalator FMS"
-VIAddVersionKey /LANG=1045 "CompanyName" "Czarek"
+VIAddVersionKey /LANG=1045 "CompanyName" "polotek"
 VIAddVersionKey /LANG=1045 "FileVersion" "${VERSION}"
-VIAddVersionKey /LANG=1045 "LegalCopyright" "Czarek"
+VIAddVersionKey /LANG=1045 "LegalCopyright" "polotek"
 
 !define MUI_ICON "..\build\icon.ico"
 !define MUI_UNICON "..\build\icon.ico"
@@ -55,7 +55,7 @@ Section "FMS"
   WriteRegStr HKCU "Software\${APP}" "InstallDir" "$INSTDIR"
   WriteRegStr HKCU "${UNKEY}" "DisplayName" "FMS"
   WriteRegStr HKCU "${UNKEY}" "DisplayVersion" "${VERSION}"
-  WriteRegStr HKCU "${UNKEY}" "Publisher" "Czarek"
+  WriteRegStr HKCU "${UNKEY}" "Publisher" "polotek"
   WriteRegStr HKCU "${UNKEY}" "DisplayIcon" "$INSTDIR\${EXE}"
   WriteRegStr HKCU "${UNKEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${UNKEY}" "UninstallString" '"$INSTDIR\Odinstaluj FMS.exe"'

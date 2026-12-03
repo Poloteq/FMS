@@ -1,7 +1,7 @@
 {
   "name": "fms",
   "productName": "FMS",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "FMS - multi-account browser: kazde konto to osobna sesja (cookies, loginy, storage)",
   "main": "main.js",
   "scripts": {
@@ -17,11 +17,11 @@
     "electron-builder": "^26.18.0",
     "lucide-static": "^1.87.0"
   },
-  "author": "Czarek",
+  "author": "polotek",
   "build": {
     "appId": "pl.czarek.fms",
     "productName": "FMS",
-    "copyright": "Czarek",
+    "copyright": "polotek",
     "directories": {
       "output": "dist",
       "buildResources": "build"
