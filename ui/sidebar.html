@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src * data:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self'">
+<link rel="stylesheet" href="base.css">
+<style>
+  body { display: flex; flex-direction: column; width: 272px; background: var(--bg); }
+
+  /* --- naglowek --- */
+  header { height: 40px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 10px 0 14px; }
+  #logo { width: 22px; height: 22px; border-radius: 6px; }
+  #brand { font: 700 15px/1 var(--mono); letter-spacing: .14em; }
+  #brand span { color: var(--c); }
+  /* --- nawigacja + adres --- */
+  #navrow { display: flex; align-items: center; gap: 2px; padding: 4px 10px 6px; }
+  #navrow .iconbtn { width: 32px; height: 30px; }
+  #urlbox { margin: 0 10px 12px; display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border-radius: 10px;
+    background: var(--panel); border: 1px solid var(--line); transition: border-color .15s, box-shadow .15s; cursor: text; }
+  #urlbox:focus-within { border-color: rgba(var(--c-rgb), .6); box-shadow: 0 0 0 3px rgba(var(--c-rgb), .12); }
+  #urlbox .ico { width: 14px; height: 14px; color: var(--faint); }
+  #urlbox.secure .ico { color: var(--dim); }
+  #url { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent; color: var(--text); font: 13px var(--sans); }
+  #url::placeholder { color: var(--faint); }
+
+  /* --- lista kont --- */
+  .label { padding: 4px 16px 6px; font: 500 10.5px/1 var(--mono); letter-spacing: .16em; color: var(--faint); display: flex; justify-content: space-between; }
+  #list { flex: 1; overflow-y: auto; padding: 0 8px 8px; scrollbar-width: thin; scrollbar-color: #2a2e38 transparent; }
+  .konto { margin-bottom: 4px; border-radius: 12px; }
+  .konto.active { background: linear-gradient(180deg, rgba(var(--k-rgb), .07), rgba(var(--k-rgb), .02)); box-shadow: inset 0 0 0 1px rgba(var(--k-rgb), .14); }
+  .khead { position: relative; display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 6px 0 8px; border-radius: 10px; cursor: pointer; }
+  .khead:hover { background: var(--hover); }
+  .konto.active .khead:hover { background: rgba(var(--k-rgb), .07); }
+  .avatar { width: 24px; height: 24px; flex: none; display: grid; place-items: center; border-radius: 7px; font: 700 12px/1 var(--mono);
+    color: var(--k); background: rgba(var(--k-rgb), .14); box-shadow: inset 0 0 0 1px rgba(var(--k-rgb), .35); }
+  .konto.active .avatar { color: #0b0c10; background: var(--k); box-shadow: 0 0 14px rgba(var(--k-rgb), .5); }
+  .kname { flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .kname input { width: 100%; height: 24px; padding: 0 6px; border: 1px solid var(--k); border-radius: 6px; outline: 0;
+    background: #0006; color: var(--text); font: 600 13px var(--sans); }
+  .count { font: 500 11px/1 var(--mono); color: var(--faint); min-width: 14px; text-align: right; }
+  .khead .more { opacity: 0; width: 26px; height: 26px; }
+  .khead:hover .more { opacity: 1; }
+  .chev { width: 26px; height: 26px; }
+  .chev .ico { width: 14px; height: 14px; transition: transform .18s ease; }
+  .konto:not(.collapsed) .chev .ico { transform: rotate(90deg); }
+  .tabs { padding: 0 4px 6px 12px; }
+  .konto.collapsed .tabs { display: none; }
+  .tab { position: relative; display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 4px 0 12px; border-radius: 8px;
+    color: var(--dim); cursor: pointer; }
+  .tab::before { content: ""; position: absolute; left: 0; top: 9px; bottom: 9px; width: 1px; background: var(--line); }
+  .tab:hover { background: var(--hover); color: var(--text); }
+  .tab.active { color: var(--text); background: rgba(var(--k-rgb), .13); }
+  .tab.active::before { left: 0; width: 2px; top: 8px; bottom: 8px; border-radius: 2px; background: var(--k); box-shadow: 0 0 8px rgba(var(--k-rgb), .8); }
+  .fav { width: 16px; height: 16px; flex: none; border-radius: 4px; }
+  .fav.ph { display: grid; place-items: center; color: var(--faint); }
+  .fav.ph svg { width: 14px; height: 14px; }
+  .tab .spin { --c: var(--k); --c-rgb: var(--k-rgb); }
+  .ttitle { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tab .close { width: 24px; height: 24px; opacity: 0; border-radius: 6px; }
+  .tab .close .ico { width: 13px; height: 13px; }
+  .tab:hover .close, .tab.active .close { opacity: 1; }
+  .tab .close:hover { background: #ffffff14 !important; }
+  .newtab { display: flex; align-items: center; gap: 10px; height: 30px; padding: 0 12px; border-radius: 8px; color: var(--faint);
+    font-size: 12.5px; cursor: pointer; }
+  .newtab .ico { width: 14px; height: 14px; }
+  .newtab:hover { color: var(--text); background: var(--hover); }
+
+  /* --- stopka --- */
+  footer { flex: none; padding: 10px; border-top: 1px solid var(--line); }
+  #newkonto { width: 100%; height: 36px; display: flex; align-items: center; justify-content: center; gap: 8px; border-radius: 10px;
+    border: 1px dashed #2c313c; background: transparent; color: var(--dim); font-weight: 600; cursor: pointer; }
+  #newkonto:hover { color: var(--text); border-color: rgba(var(--c-rgb), .55); background: rgba(var(--c-rgb), .06); }
+  #hint { margin-top: 8px; text-align: center; font: 500 10px/1.4 var(--mono); color: var(--faint); letter-spacing: .03em; }
+</style>
+</head>
+<body>
+  <header class="drag">
+    <img id="logo" src="../build/icon.png" alt="">
+    <div id="brand">FMS<span>.</span></div>
+  </header>
+  <div id="navrow">
+    <button class="iconbtn" id="back" title="Wstecz (Alt+Lewo)"></button>
+    <button class="iconbtn" id="forward" title="Dalej (Alt+Prawo)"></button>
+    <button class="iconbtn" id="reload" title="Odśwież (F5) / bez cache: Ctrl+Shift+R"></button>
+  </div>
+  <label id="urlbox"><span class="ico" id="urlico"></span><input id="url" spellcheck="false" placeholder="Szukaj lub wpisz adres"></label>
+  <div class="label"><span>KONTA</span><span id="kcount"></span></div>
+  <div id="list"></div>
+  <footer>
+    <button id="newkonto"><span class="ico" data-i="user-round-plus"></span>Nowe konto</button>
+    <div id="hint">Ctrl+T karta · Ctrl+W zamknij · Ctrl+1–9</div>
+  </footer>
+  <script src="icons.js"></script>
+  <script src="common.js"></script>
+  <script src="sidebar.js"></script>
+</body>
+</html>

@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src * data:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self'">
+<title>FMS</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  body { position: relative; }
+  /* delikatna siatka "terminala" + poswiata konta */
+  #bg { position: fixed; inset: 0; pointer-events: none;
+    background:
+      radial-gradient(560px 220px at var(--gx, 60%) 0%, rgba(var(--c-rgb), .16), transparent 75%),
+      radial-gradient(700px 400px at 100% 100%, rgba(var(--c-rgb), .06), transparent 70%);
+    transition: background .4s; }
+  #grid { position: fixed; inset: 0; pointer-events: none; opacity: .5;
+    background-image: linear-gradient(#ffffff06 1px, transparent 1px), linear-gradient(90deg, #ffffff06 1px, transparent 1px);
+    background-size: 24px 24px; mask-image: linear-gradient(180deg, #000, transparent 60%); }
+
+  /* gorny pasek */
+  #top { position: fixed; top: 0; right: 0; height: 40px; display: flex; align-items: center; gap: 10px; padding: 0 150px 0 12px; }
+  #chip { display: flex; align-items: center; gap: 8px; height: 24px; padding: 0 10px 0 8px; border-radius: 12px;
+    background: rgba(var(--c-rgb), .12); box-shadow: inset 0 0 0 1px rgba(var(--c-rgb), .35);
+    font: 700 11px/1 var(--mono); letter-spacing: .1em; color: var(--c); text-transform: uppercase; white-space: nowrap; }
+  #chip i { width: 7px; height: 7px; border-radius: 50%; background: var(--c); box-shadow: 0 0 8px var(--c); }
+  #sep { color: var(--faint); font-family: var(--mono); }
+  #title { flex: 1; min-width: 0; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #title b { color: var(--text); font-weight: 600; }
+  .tbtn { display: flex; align-items: center; gap: 7px; height: 28px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line);
+    background: #0b0c10aa; color: var(--dim); font: 500 11.5px/1 var(--sans); cursor: pointer; white-space: nowrap; }
+  .tbtn .ico { width: 14px; height: 14px; }
+  .tbtn:hover { color: var(--text); border-color: #2e3340; background: var(--hover); }
+  .tbtn.f12 { font-family: var(--mono); font-weight: 700; }
+
+  /* ramka wokol strony */
+  #ring { position: fixed; border-radius: 12px; pointer-events: none; transition: left .18s ease, width .18s ease;
+    box-shadow: 0 0 0 1px rgba(var(--c-rgb), .45), 0 0 28px rgba(var(--c-rgb), .22), 0 20px 60px #0008; background: #fff; }
+
+  #toast { position: fixed; top: 6px; left: 50%; transform: translate(-50%, -10px); height: 28px; display: flex; align-items: center; gap: 8px;
+    padding: 0 14px; border-radius: 14px; background: #2fd27a; color: #052414; font-weight: 600; opacity: 0;
+    transition: opacity .2s, transform .2s; pointer-events: none; z-index: 5; }
+  #toast.show { opacity: 1; transform: translate(-50%, 0); }
+</style>
+</head>
+<body>
+  <div id="bg"></div><div id="grid"></div>
+  <div id="ring"></div>
+  <div id="top" class="drag">
+    <div id="chip"><i></i><span id="kname"></span></div>
+    <span id="sep">/</span>
+    <div id="title"></div>
+    <button class="tbtn" id="clear" title="Usuwa cookies, loginy i cache TYLKO aktywnego konta"><span class="ico" data-i="brush-cleaning"></span>Wyczyść dane konta</button>
+    <button class="tbtn f12" id="devtools" title="Narzędzia deweloperskie">F12</button>
+  </div>
+  <div id="toast"></div>
+  <script src="icons.js"></script>
+  <script src="common.js"></script>
+  <script src="frame.js"></script>
+</body>
+</html>

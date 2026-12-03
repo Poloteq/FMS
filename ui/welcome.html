@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'">
+<title>Witaj w FMS</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  html { color-scheme: dark; }
+  html, body { height: auto; min-height: 100%; overflow: auto; user-select: text; }
+  body { background:
+    radial-gradient(900px 420px at 50% -80px, rgba(255,107,44,.18), transparent 70%),
+    linear-gradient(#ffffff05 1px, transparent 1px) 0 0 / 28px 28px,
+    linear-gradient(90deg, #ffffff05 1px, transparent 1px) 0 0 / 28px 28px,
+    var(--bg); }
+  main { max-width: 920px; margin: 0 auto; padding: 72px 32px 56px; }
+  .hero { display: flex; align-items: center; gap: 22px; }
+  .hero img { width: 84px; height: 84px; border-radius: 20px; box-shadow: 0 0 40px rgba(255,107,44,.35); }
+  .kicker { font: 500 11px/1 var(--mono); letter-spacing: .22em; color: var(--c); margin-bottom: 10px; }
+  h1 { margin: 0; font-size: 40px; line-height: 1.05; letter-spacing: -.02em; }
+  h1 span { color: var(--c); }
+  .lead { margin: 22px 0 40px; max-width: 640px; font-size: 16px; line-height: 1.6; color: var(--dim); }
+  .lead b { color: var(--text); font-weight: 600; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .card { padding: 20px; border-radius: 14px; background: #111318cc; border: 1px solid var(--line); }
+  .card .n { font: 700 11px/1 var(--mono); color: var(--c); letter-spacing: .14em; }
+  .card h3 { margin: 10px 0 8px; font-size: 15px; }
+  .card p { margin: 0; color: var(--dim); line-height: 1.55; }
+  h2 { margin: 48px 0 14px; font: 500 11px/1 var(--mono); letter-spacing: .22em; color: var(--faint); }
+  .keys { display: grid; grid-template-columns: repeat(2, 1fr); gap: 2px 32px; }
+  .row { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); color: var(--dim); }
+  kbd { font: 500 12px/1 var(--mono); color: var(--text); background: #181b22; border: 1px solid #2a2e38; border-bottom-width: 2px;
+    border-radius: 6px; padding: 5px 8px; white-space: nowrap; }
+  .tip { margin-top: 40px; padding: 18px 20px; border-radius: 14px; border: 1px solid rgba(255,107,44,.35); background: rgba(255,107,44,.06); color: var(--dim); line-height: 1.6; }
+  .tip b { color: var(--text); }
+  footer { margin-top: 48px; font: 500 11px/1 var(--mono); color: var(--faint); letter-spacing: .08em; }
+  @media (max-width: 760px) { .grid, .keys { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="hero">
+    <img src="../build/icon.png" alt="">
+    <div>
+      <div class="kicker">FMS · MULTI-ACCOUNT BROWSER</div>
+      <h1>Wiele kont.<br>Jedno okno<span>.</span></h1>
+    </div>
+  </div>
+  <p class="lead">Każde <b>konto</b> w pasku bocznym działa jak osobna przeglądarka, z własnymi cookies, loginami, localStorage i cache.
+    Możesz być zalogowany na kilka kont w tym samym serwisie jednocześnie, a dane jednego konta nigdy nie trafią do drugiego.</p>
+
+  <div class="grid">
+    <div class="card"><div class="n">01 / KONTA</div><h3>Izolowane sesje</h3>
+      <p>Dodaj konto przyciskiem „Nowe konto”. Kolor konta widać na ramce okna, więc zawsze wiesz, gdzie jesteś.</p></div>
+    <div class="card"><div class="n">02 / KARTY</div><h3>Karty w koncie</h3>
+      <p>Karty w jednym koncie dzielą logowanie. Otwieraj i zamykaj je dowolnie, konto zostaje.</p></div>
+    <div class="card"><div class="n">03 / OPCJE</div><h3>Prawy klik na koncie</h3>
+      <p>Zmiana nazwy, koloru, czyszczenie danych albo usunięcie konta. Dwuklik na nazwie też zmienia nazwę.</p></div>
+  </div>
+
+  <h2>SKRÓTY</h2>
+  <div class="keys">
+    <div class="row">Nowa karta <kbd>Ctrl + T</kbd></div>
+    <div class="row">Zamknij kartę <kbd>Ctrl + W</kbd></div>
+    <div class="row">Przełącz konto <kbd>Ctrl + 1…9</kbd></div>
+    <div class="row">Następna karta <kbd>Ctrl + Tab</kbd></div>
+    <div class="row">Pasek adresu <kbd>Ctrl + L</kbd></div>
+    <div class="row">Narzędzia deweloperskie <kbd>F12</kbd></div>
+    <div class="row">Nowe konto <kbd>Ctrl + Shift + N</kbd></div>
+    <div class="row">Ta strona <kbd>F1</kbd></div>
+  </div>
+
+  <div class="tip"><b>Testujesz stronę?</b> „Wyczyść dane konta” u góry kasuje cookies i cache tylko aktywnego konta.
+    <kbd>Ctrl + Shift + R</kbd> odświeża bez cache, <kbd>F12</kbd> otwiera narzędzia deweloperskie.
+    Prawy klik na linku → „Otwórz link w innym koncie” sprawdza stronę jako ktoś inny.</div>
+
+  <footer>FMS 1.0 · zbudowane na Chromium (Electron)</footer>
+</main>
+</body>
+</html>

@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1a1c23"/><stop offset="1" stop-color="#08090c"/></linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.62" r="0.55"><stop offset="0" stop-color="#ff6b2c" stop-opacity=".35"/><stop offset="1" stop-color="#ff6b2c" stop-opacity="0"/></radialGradient>
+    <linearGradient id="face" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd84d"/><stop offset="1" stop-color="#f7a21b"/></linearGradient>
+    <linearGradient id="hand" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffcf3f"/><stop offset="1" stop-color="#f0951a"/></linearGradient>
+    <clipPath id="half"><rect x="0" y="0" width="272" height="512"/></clipPath>
+    <clipPath id="sq"><rect width="512" height="512" rx="112"/></clipPath>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <rect width="512" height="512" fill="url(#glow)"/>
+  <g transform="translate(256 262) scale(0.86) translate(-196 -284)">
+    <!-- polowa twarzy -->
+    <g clip-path="url(#half)">
+      <circle cx="272" cy="300" r="165" fill="url(#face)"/>
+      <!-- oko (zmruzone, powaga) -->
+      <ellipse cx="214" cy="292" rx="15" ry="21" fill="#3a2608"/>
+      <!-- usta -->
+      <path d="M206 378 H272" stroke="#3a2608" stroke-width="15" stroke-linecap="round"/>
+    </g>
+    <!-- glitch na linii ciecia -->
+    <rect x="272" y="186" width="26" height="14" fill="#ffd84d"/>
+    <rect x="272" y="232" width="12" height="9" fill="#ffd040"/>
+    <rect x="272" y="322" width="34" height="12" fill="#f9b02a"/>
+    <rect x="272" y="410" width="18" height="10" fill="#f7a21b"/>
+    <rect x="284" y="268" width="44" height="6" fill="#ff6b2c"/>
+    <rect x="300" y="356" width="28" height="5" fill="#ff6b2c" opacity=".8"/>
+    <!-- dlon salutujaca przy czole -->
+    <g transform="translate(140 222) rotate(42)">
+      <g fill="#b9620a" stroke="#b9620a" stroke-width="12" stroke-linejoin="round"><rect x="-58" y="-104" width="28" height="92" rx="14"/>
+        <rect x="-29" y="-122" width="28" height="110" rx="14"/>
+        <rect x="0" y="-118" width="28" height="106" rx="14"/>
+        <rect x="29" y="-98" width="27" height="86" rx="13.5"/>
+        <rect x="-60" y="-40" width="117" height="80" rx="28"/>
+        <rect x="-96" y="-6" width="50" height="30" rx="15" transform="rotate(-28 -60 10)"/></g>
+      <g fill="url(#hand)"><rect x="-58" y="-104" width="28" height="92" rx="14"/>
+        <rect x="-29" y="-122" width="28" height="110" rx="14"/>
+        <rect x="0" y="-118" width="28" height="106" rx="14"/>
+        <rect x="29" y="-98" width="27" height="86" rx="13.5"/>
+        <rect x="-60" y="-40" width="117" height="80" rx="28"/>
+        <rect x="-96" y="-6" width="50" height="30" rx="15" transform="rotate(-28 -60 10)"/></g>
+      <path d="M-29 -20 V-50 M0 -18 V-48 M29 -20 V-46" stroke="#c97412" stroke-width="5" stroke-linecap="round" opacity=".55"/>
+    </g>
+</g>
+</svg>
