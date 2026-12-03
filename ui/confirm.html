@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self'">
+<title>Usuń konto</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  :root { --red: #ff4d5a; --red-rgb: 255, 77, 90; --ok: #2fd27a; }
+  html, body { background: transparent; }
+  body { display: grid; place-items: center; background: rgba(5, 6, 9, .74); animation: fade .18s ease both; }
+  @keyframes fade { from { opacity: 0; } }
+  @keyframes pop { from { opacity: 0; transform: translateY(8px) scale(.98); } }
+  @keyframes shake { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
+
+  .card { position: relative; width: 460px; max-width: calc(100vw - 40px); padding: 26px 26px 22px; border-radius: 18px;
+    background: linear-gradient(180deg, #15171d, #101217); border: 1px solid #2a2f3a; overflow: hidden;
+    box-shadow: 0 30px 80px #000c, 0 0 0 1px #0006, 0 0 60px rgba(var(--red-rgb), .08); animation: pop .22s cubic-bezier(.2, .9, .3, 1.2) both; }
+  .card::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px;
+    background: linear-gradient(90deg, transparent, var(--red), transparent); opacity: .9; }
+  .card::after { content: ""; position: absolute; left: 50%; top: -120px; width: 360px; height: 200px; margin-left: -180px; pointer-events: none;
+    background: radial-gradient(closest-side, rgba(var(--red-rgb), .16), transparent); }
+  .card.shake { animation: shake .32s ease; }
+
+  .head { display: flex; align-items: center; gap: 14px; }
+  .danger { width: 44px; height: 44px; flex: none; display: grid; place-items: center; border-radius: 12px; color: var(--red);
+    background: rgba(var(--red-rgb), .1); box-shadow: inset 0 0 0 1px rgba(var(--red-rgb), .35), 0 0 22px rgba(var(--red-rgb), .18); }
+  .danger .ico { width: 21px; height: 21px; }
+  .kicker { font: 700 10.5px/1 var(--mono); letter-spacing: .2em; color: var(--red); margin-bottom: 7px; }
+  h1 { margin: 0; font-size: 19px; letter-spacing: -.01em; line-height: 1.25; }
+
+  .who { display: flex; align-items: center; gap: 12px; margin: 20px 0 14px; padding: 12px 14px; border-radius: 12px;
+    background: #0b0c10; border: 1px solid #22262f; }
+  .av { width: 30px; height: 30px; flex: none; display: grid; place-items: center; border-radius: 8px; font: 700 13px/1 var(--mono);
+    color: #0b0c10; background: var(--k); box-shadow: 0 0 14px rgba(var(--k-rgb), .45); }
+  .who b { flex: 1; min-width: 0; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .who span { font: 500 11.5px/1 var(--mono); color: var(--dim); }
+
+  .warn { display: flex; gap: 11px; padding: 13px 14px; border-radius: 12px; color: #f3c4c8; font-size: 13px; line-height: 1.55;
+    background: rgba(var(--red-rgb), .07); box-shadow: inset 0 0 0 1px rgba(var(--red-rgb), .22); }
+  .warn .ico { width: 16px; height: 16px; margin-top: 2px; color: var(--red); }
+  .warn ul { margin: 0; padding: 0; list-style: none; }
+  .warn li b { color: #fff; font-weight: 600; }
+
+  .label { margin: 22px 0 10px; display: flex; justify-content: space-between; align-items: baseline;
+    font: 500 10.5px/1 var(--mono); letter-spacing: .16em; color: var(--faint); }
+  .label em { font-style: normal; letter-spacing: .04em; text-transform: none; }
+
+  .code, .typed { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+  .code div { height: 50px; display: grid; place-items: center; border-radius: 10px; font: 700 24px/1 var(--mono); color: var(--text);
+    background: repeating-linear-gradient(135deg, #171a21 0 6px, #14161c 6px 12px); border: 1px dashed #333946; user-select: none; }
+  .arrow { display: grid; place-items: center; height: 22px; color: var(--faint); }
+  .arrow .ico { width: 14px; height: 14px; transform: rotate(90deg); }
+  .typed { position: relative; cursor: text; }
+  .typed div { height: 50px; display: grid; place-items: center; border-radius: 10px; font: 700 24px/1 var(--mono);
+    background: #0b0c10; border: 1px solid #2a2f3a; transition: border-color .12s, box-shadow .12s, color .12s; }
+  .typed div.cur { border-color: #4a5160; box-shadow: 0 0 0 3px #ffffff0d; }
+  .typed div.cur::after { content: ""; width: 2px; height: 22px; background: var(--text); animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .typed div.ok { color: var(--ok); border-color: rgba(47, 210, 122, .55); }
+  .typed div.bad { color: var(--red); border-color: rgba(var(--red-rgb), .6); }
+  .typed.done div { border-color: rgba(47, 210, 122, .7); box-shadow: 0 0 14px rgba(47, 210, 122, .15); }
+  #inp { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: text; }
+
+  .btns { display: flex; justify-content: flex-end; gap: 10px; margin-top: 24px; }
+  .btns button { height: 40px; padding: 0 18px; border-radius: 10px; font-weight: 650; cursor: pointer; display: flex; align-items: center; gap: 8px; }
+  #cancel { border: 1px solid #2c313c; background: transparent; color: var(--text); }
+  #cancel:hover { background: #ffffff0a; }
+  #del { border: 0; background: var(--red); color: #fff; box-shadow: 0 0 22px rgba(var(--red-rgb), .35); transition: opacity .15s, box-shadow .15s; }
+  #del .ico { width: 15px; height: 15px; }
+  #del:disabled { opacity: .3; cursor: default; box-shadow: none; }
+  #del:not(:disabled):hover { box-shadow: 0 0 30px rgba(var(--red-rgb), .55); }
+  .hint { margin-top: 12px; text-align: right; font-size: 11.5px; color: var(--faint); }
+</style>
+</head>
+<body>
+  <div class="card" id="card">
+    <div class="head">
+      <div class="danger"><span class="ico" data-i="trash-2"></span></div>
+      <div>
+        <div class="kicker">USUWANIE KONTA</div>
+        <h1 id="title">Usunąć konto?</h1>
+      </div>
+    </div>
+
+    <div class="who" id="who"><div class="av" id="av"></div><b id="kname"></b><span id="ktabs"></span></div>
+
+    <div class="warn">
+      <span class="ico" data-i="triangle-alert"></span>
+      <ul>
+        <li>Zamkną się <b>wszystkie karty</b> tego konta.</li>
+        <li>Zostaną skasowane <b>cookies, loginy i dane stron</b>.</li>
+        <li><b>Tego nie da się cofnąć.</b></li>
+      </ul>
+    </div>
+
+    <div class="label"><span>PRZEPISZ KOD, ABY POTWIERDZIĆ</span><em>Esc = anuluj</em></div>
+    <div class="code" id="code"></div>
+    <div class="arrow"><span class="ico" data-i="arrow-right"></span></div>
+    <div class="typed" id="typed">
+      <div></div><div></div><div></div><div></div><div></div>
+      <input id="inp" maxlength="5" autocomplete="off" spellcheck="false" aria-label="Kod potwierdzenia">
+    </div>
+
+    <div class="btns">
+      <button id="cancel">Anuluj</button>
+      <button id="del" disabled><span class="ico" data-i="trash-2"></span>Usuń konto</button>
+    </div>
+    <div class="hint">Wklejanie jest wyłączone, kod trzeba przepisać.</div>
+  </div>
+  <script src="icons.js"></script>
+  <script src="common.js"></script>
+  <script src="confirm.js"></script>
+</body>
+</html>

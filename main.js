@@ -2,6 +2,7 @@
 const { app, BrowserWindow, WebContentsView, ipcMain, session, Menu, dialog, clipboard, nativeTheme } = require('electron');
 const path = require('path');
 const { pathToFileURL } = require('url');
+const crypto = require('crypto');
 const fs = require('fs');
 
 app.setName('FMS');
@@ -36,7 +37,8 @@ const COLORS = [
 // Bez "Electron" w user-agencie - strony widza zwykle Chrome
 app.userAgentFallback = app.userAgentFallback.replace(/\s?(Electron|FMS|fms)\/\S+/gi, '');
 
-let win, sidebar, onboarding = null;
+let win, sidebar, onboarding = null, modal = null;
+let pendingDelete = null;   // { id, code } - konto czekajace na potwierdzenie kodem
 let konta = [];            // { id, name, color, collapsed, activeTab, tabs: [{ id, url, title, favicon, loading, view }] }
 let activeKonto = null;
 let configPath;
@@ -187,6 +189,7 @@ function layout() {
   const [, H] = win.getContentSize();
   sidebar.setBounds({ x: 0, y: 0, width: SB, height: H });
   if (onboarding) { const [W] = win.getContentSize(); onboarding.setBounds({ x: 0, y: TOP, width: W, height: H - TOP }); }
+  if (modal) { const [W] = win.getContentSize(); modal.setBounds({ x: 0, y: 0, width: W, height: H }); }
   const t = curTab();
   if (t && t.view) t.view.setBounds(pageRect());
 }
@@ -258,21 +261,45 @@ async function clearKonto(id) {
   win.webContents.send('toast', `Wyczyszczono dane: ${k.name}`);
 }
 
-async function deleteKonto(id) {
+// Usuwanie konta: okno z kodem do przepisania (ui/confirm.html)
+const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';   // bez mylacych 0/O, 1/I/L
+const makeCode = () => Array.from({ length: 5 }, () => CODE_CHARS[crypto.randomInt(CODE_CHARS.length)]).join('');
+
+function deleteKonto(id) {
+  const k = getKonto(id);
+  if (!k || modal) return;
+  pendingDelete = { id, code: makeCode() };
+  modal = new WebContentsView({ webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true } });
+  modal.setBackgroundColor('#00000000');
+  modal.webContents.loadFile(path.join(__dirname, 'ui', 'confirm.html'));
+  modal.webContents.once('did-finish-load', () => {
+    if (!modal) return;
+    modal.webContents.send('confirm-data', { name: k.name, color: k.color, tabs: k.tabs.length, code: pendingDelete.code });
+    modal.webContents.focus();
+  });
+  win.contentView.addChildView(modal);                 // nad wszystkim
+  layout();
+}
+
+function closeModal() {
+  if (!modal) return;
+  win.contentView.removeChildView(modal);
+  modal.webContents.close();
+  modal = null;
+  pendingDelete = null;
+  const wc = curWC(); if (wc) wc.focus();
+}
+
+async function reallyDeleteKonto(id) {
   const k = getKonto(id);
   if (!k) return;
-  const { response } = await dialog.showMessageBox(win, {
-    type: 'warning', buttons: ['Usuń konto', 'Anuluj'], defaultId: 1, cancelId: 1,
-    title: 'Usuń konto', message: `Na pewno usunąć "${k.name}"?`,
-    detail: 'Zamkną się wszystkie jego karty i zostaną skasowane jego cookies i loginy. Tego nie da się cofnąć.'
-  });
-  if (response !== 0) return;
   k.tabs.forEach(destroyView);
   const ses = session.fromPartition('persist:' + k.id);
   await ses.clearStorageData().catch(() => {}); await ses.clearCache().catch(() => {});
   konta = konta.filter((x) => x.id !== id);
   if (!konta.length) { newKonto(); return; }
   if (activeKonto === id) activate(konta[0].id); else { push(); save(); }
+  win.webContents.send('toast', `Usunięto konto: ${k.name}`);
 }
 
 function kontoMenu(id) {
@@ -447,6 +474,13 @@ app.whenReady().then(() => {
   on('ui-ready', push);
   on('set-engine', setEngine);
   on('settings-menu', settingsMenu);
+  on('confirm-delete', (typed) => {
+    if (!pendingDelete || String(typed || '').toUpperCase() !== pendingDelete.code) return;   // kod sprawdzany tez tutaj
+    const id = pendingDelete.id;
+    closeModal();
+    reallyDeleteKonto(id);
+  });
+  on('confirm-cancel', closeModal);
   on('activate', activate);
   on('new-tab', (id) => newTab(id || activeKonto));
   on('close-tab', closeTab);
